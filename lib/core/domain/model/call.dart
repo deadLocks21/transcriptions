@@ -1,0 +1,120 @@
+import 'package:transcriptions/core/domain/model/diarization.dart';
+
+enum CallStatus { awaitingUpload, queued, processing, needsReview, done, failed }
+
+enum SourceHint { auto, meet, other }
+
+enum Pipeline { standard, meet }
+
+enum MediaKind { audio, video }
+
+/// Étapes du pipeline serveur, dans l'ordre d'exécution.
+enum CallStep { probe, kdrive, transcribe, visual, fusion, dovetail, sidecars }
+
+enum StepStatus { pending, running, done, skipped, failed }
+
+class StepState {
+  final StepStatus status;
+  final String? note;
+  final String? error;
+  final int? progress;
+  final int? total;
+
+  const StepState({required this.status, this.note, this.error, this.progress, this.total});
+
+  /// Avancement 0–1 si l'étape le publie (images analysées, blocs envoyés).
+  double? get fraction =>
+      (progress != null && total != null && total! > 0) ? (progress! / total!).clamp(0, 1).toDouble() : null;
+}
+
+/// Un appel (enregistrement audio ou vidéo) et l'état de son traitement.
+class Call {
+  final String id;
+  final String title;
+  final String originalFilename;
+  final String contentType;
+  final int sizeBytes;
+  final MediaKind mediaKind;
+  final SourceHint sourceHint;
+  final List<String> participants;
+  final DateTime? recordedAt;
+  final CallStatus status;
+  final CallStep? currentStep;
+  final Pipeline? pipeline;
+  final Map<CallStep, StepState> steps;
+  final String? error;
+  final double? durationSeconds;
+  final String? kdriveFolderPath;
+  final String? kdriveUrl;
+  final String? dovetailProjectId;
+  final String? dovetailUrl;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  /// Présent sur le détail d'un appel diarisé (vidéo Meet).
+  final DiarizationReport? diarization;
+
+  const Call({
+    required this.id,
+    required this.title,
+    required this.originalFilename,
+    required this.contentType,
+    required this.sizeBytes,
+    required this.mediaKind,
+    required this.sourceHint,
+    required this.participants,
+    required this.recordedAt,
+    required this.status,
+    required this.currentStep,
+    required this.pipeline,
+    required this.steps,
+    required this.error,
+    required this.durationSeconds,
+    required this.kdriveFolderPath,
+    required this.kdriveUrl,
+    required this.dovetailProjectId,
+    required this.dovetailUrl,
+    required this.createdAt,
+    required this.updatedAt,
+    this.diarization,
+  });
+
+  /// Le serveur travaille encore dessus : à rafraîchir régulièrement.
+  bool get isActive =>
+      status == CallStatus.queued || status == CallStatus.processing || status == CallStatus.awaitingUpload;
+
+  DateTime get date => recordedAt ?? createdAt;
+
+  StepState stepState(CallStep step) => steps[step] ?? const StepState(status: StepStatus.pending);
+
+  Call copyWith({CallStatus? status, DiarizationReport? diarization}) => Call(
+        id: id,
+        title: title,
+        originalFilename: originalFilename,
+        contentType: contentType,
+        sizeBytes: sizeBytes,
+        mediaKind: mediaKind,
+        sourceHint: sourceHint,
+        participants: participants,
+        recordedAt: recordedAt,
+        status: status ?? this.status,
+        currentStep: currentStep,
+        pipeline: pipeline,
+        steps: steps,
+        error: error,
+        durationSeconds: durationSeconds,
+        kdriveFolderPath: kdriveFolderPath,
+        kdriveUrl: kdriveUrl,
+        dovetailProjectId: dovetailProjectId,
+        dovetailUrl: dovetailUrl,
+        createdAt: createdAt,
+        updatedAt: updatedAt,
+        diarization: diarization ?? this.diarization,
+      );
+
+  @override
+  bool operator ==(Object other) => other is Call && other.id == id && other.updatedAt == updatedAt;
+
+  @override
+  int get hashCode => Object.hash(id, updatedAt);
+}

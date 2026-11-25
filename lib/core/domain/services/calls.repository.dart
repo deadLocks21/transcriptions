@@ -1,0 +1,35 @@
+import 'package:transcriptions/core/domain/model/call.dart';
+import 'package:transcriptions/core/domain/model/diarization.dart';
+import 'package:transcriptions/core/domain/model/media_file.dart';
+import 'package:transcriptions/core/domain/model/server_info.dart';
+import 'package:transcriptions/core/domain/model/upload.dart';
+
+/// Port d'accès aux appels côté serveur.
+abstract interface class CallsRepository {
+  Future<List<Call>> list();
+  Future<Call> get(String id);
+
+  /// Déclare l'appel (métadonnées) ; le fichier suit via [uploadFile].
+  Future<Call> create(UploadRequest request);
+  Future<Call> uploadFile(String callId, MediaFile file, {void Function(int sent, int total)? onProgress});
+
+  Future<Call> retry(String id);
+  Future<DiarizationReport> previewReview(String id, ReviewDecision decision);
+  Future<Call> submitReview(String id, ReviewDecision decision);
+  Future<void> delete(String id);
+
+  Future<List<DovetailProject>> dovetailProjects();
+  Future<ServerInfo> serverInfo();
+}
+
+/// Erreur renvoyée par l'API (`{ error: { code, message } }`) ou réseau.
+class ApiException implements Exception {
+  final String code;
+  final String? message;
+  final int? status;
+
+  const ApiException(this.code, {this.message, this.status});
+
+  @override
+  String toString() => message == null ? code : '$code — $message';
+}

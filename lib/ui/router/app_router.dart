@@ -1,0 +1,39 @@
+import 'package:flutter/foundation.dart';
+import 'package:go_router/go_router.dart';
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:transcriptions/infrastructure/providers/settings_providers.dart';
+import 'package:transcriptions/ui/pages/call_detail/call_detail.page.dart';
+import 'package:transcriptions/ui/pages/home/home.page.dart';
+import 'package:transcriptions/ui/pages/settings/settings.page.dart';
+
+part 'app_router.g.dart';
+
+abstract final class AppRoutes {
+  static const home = '/';
+  static const settings = '/settings';
+  static String call(String id) => '/calls/$id';
+}
+
+/// Tant que la connexion n'est pas configurée, tout mène aux réglages.
+@Riverpod(keepAlive: true)
+GoRouter goRouter(Ref ref) {
+  final refresh = ValueNotifier<int>(0);
+  ref.listen(apiSettingsControllerProvider, (_, _) => refresh.value++);
+  ref.onDispose(refresh.dispose);
+
+  return GoRouter(
+    initialLocation: AppRoutes.home,
+    refreshListenable: refresh,
+    redirect: (context, state) {
+      final settings = ref.read(apiSettingsControllerProvider).value;
+      if (settings == null) return null;
+      if (!settings.isConfigured && state.matchedLocation != AppRoutes.settings) return AppRoutes.settings;
+      return null;
+    },
+    routes: [
+      GoRoute(path: AppRoutes.home, builder: (_, _) => const HomePage()),
+      GoRoute(path: AppRoutes.settings, builder: (_, _) => const SettingsPage()),
+      GoRoute(path: '/calls/:id', builder: (_, st) => CallDetailPage(callId: st.pathParameters['id']!)),
+    ],
+  );
+}

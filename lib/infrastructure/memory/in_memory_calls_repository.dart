@@ -1,0 +1,376 @@
+import 'dart:async';
+
+import 'package:transcriptions/core/domain/model/call.dart';
+import 'package:transcriptions/core/domain/model/diarization.dart';
+import 'package:transcriptions/core/domain/model/media_file.dart';
+import 'package:transcriptions/core/domain/model/server_info.dart';
+import 'package:transcriptions/core/domain/model/upload.dart';
+import 'package:transcriptions/core/domain/services/calls.repository.dart';
+
+/// Doublure en mémoire : mode démo sans serveur (`memory`) et tests.
+class InMemoryCallsRepository implements CallsRepository {
+  final Map<String, Call> _calls = {};
+  final Duration processingDelay;
+  int _seq = 0;
+
+  InMemoryCallsRepository({bool seed = true, this.processingDelay = const Duration(seconds: 3)}) {
+    if (seed) _seedDemo();
+  }
+
+  @override
+  Future<List<Call>> list() async =>
+      _calls.values.toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+  @override
+  Future<Call> get(String id) async => _calls[id] ?? (throw const ApiException('not_found', status: 404));
+
+  @override
+  Future<Call> create(UploadRequest request) async {
+    final id = 'mem-${++_seq}';
+    final video = request.file.mimeType.startsWith('video/');
+    final call = _build(
+      id: id,
+      title: (request.title?.trim().isNotEmpty ?? false) ? request.title!.trim() : request.file.name,
+      filename: request.file.name,
+      contentType: request.file.mimeType,
+      size: request.file.size,
+      kind: video ? MediaKind.video : MediaKind.audio,
+      source: request.source,
+      participants: request.participants,
+      status: CallStatus.awaitingUpload,
+      createdAt: DateTime.now(),
+    );
+    _calls[id] = call;
+    return call;
+  }
+
+  @override
+  Future<Call> uploadFile(String callId, MediaFile file, {void Function(int sent, int total)? onProgress}) async {
+    var sent = 0;
+    await for (final chunk in file.openRead()) {
+      sent += chunk.length;
+      onProgress?.call(sent, file.size);
+    }
+    final current = await get(callId);
+    final meet = current.mediaKind == MediaKind.video && current.sourceHint != SourceHint.other;
+    final queued = _build(
+      id: current.id,
+      title: current.title,
+      filename: current.originalFilename,
+      contentType: current.contentType,
+      size: current.sizeBytes,
+      kind: current.mediaKind,
+      source: current.sourceHint,
+      participants: current.participants,
+      status: CallStatus.processing,
+      createdAt: current.createdAt,
+      pipeline: meet ? Pipeline.meet : Pipeline.standard,
+      currentStep: CallStep.kdrive,
+      steps: {
+        CallStep.probe: const StepState(status: StepStatus.done, note: 'analyse du fichier'),
+        CallStep.kdrive: const StepState(status: StepStatus.running),
+      },
+    );
+    _calls[callId] = queued;
+    Timer(processingDelay, () => _calls[callId] = _finished(queued, meet: meet));
+    return queued;
+  }
+
+  @override
+  Future<Call> retry(String id) async {
+    final call = await get(id);
+    final done = _finished(call, meet: call.pipeline == Pipeline.meet);
+    _calls[id] = done;
+    return done;
+  }
+
+  @override
+  Future<DiarizationReport> previewReview(String id, ReviewDecision decision) async {
+    final call = await get(id);
+    return _applyMapping(call.diarization ?? _demoReport(blocking: false), decision.mapping);
+  }
+
+  @override
+  Future<Call> submitReview(String id, ReviewDecision decision) async {
+    final call = await get(id);
+    final report = decision.mode == ReviewMode.standard
+        ? null
+        : _applyMapping(call.diarization ?? _demoReport(blocking: false), decision.mapping);
+    final done = _finished(call, meet: decision.mode == ReviewMode.meet, report: report);
+    _calls[id] = done;
+    return done;
+  }
+
+  @override
+  Future<void> delete(String id) async => _calls.remove(id);
+
+  @override
+  Future<List<DovetailProject>> dovetailProjects() async => const [
+        DovetailProject(id: 'demo-project', title: 'Entretiens utilisateurs (démo)'),
+        DovetailProject(id: 'demo-project-2', title: 'Discovery (démo)'),
+      ];
+
+  @override
+  Future<ServerInfo> serverInfo() async => const ServerInfo(
+        fakeIntegrations: true,
+        meetDiarization: true,
+        defaultProjectId: 'demo-project',
+        maxUploadBytes: 10 * 1024 * 1024 * 1024,
+        visionModel: 'démo',
+      );
+
+  // ---------------------------------------------------------------------------
+
+  DiarizationReport _applyMapping(DiarizationReport r, Map<String, String?> mapping) {
+    String label(String speaker, String fallback) =>
+        mapping.containsKey(speaker) ? (mapping[speaker] ?? 'Intervenant $speaker') : fallback;
+    return DiarizationReport(
+      blocking: false,
+      stats: r.stats,
+      issues: r.issues.where((i) => i.severity != Severity.blocking).toList(),
+      mapping: [
+        for (final m in r.mapping)
+          SpeakerMapping(
+            speaker: m.speaker,
+            name: mapping.containsKey(m.speaker) ? mapping[m.speaker] : m.name,
+            share: m.share,
+            observations: m.observations,
+            speakingSeconds: m.speakingSeconds,
+            source: mapping.containsKey(m.speaker) ? MappingSource.review : m.source,
+            votes: m.votes,
+          ),
+      ],
+      utterances: [
+        for (final u in r.utterances)
+          ReportUtterance(
+            id: u.id,
+            start: u.start,
+            end: u.end,
+            audioSpeaker: u.audioSpeaker,
+            speaker: label(u.audioSpeaker, u.speaker),
+            source: mapping.containsKey(u.audioSpeaker) ? UtteranceSource.review : u.source,
+            text: u.text,
+          ),
+      ],
+    );
+  }
+
+  Call _finished(Call c, {required bool meet, DiarizationReport? report}) {
+    const done = StepState(status: StepStatus.done);
+    const skipped = StepState(status: StepStatus.skipped, note: 'import standard');
+    return _build(
+      id: c.id,
+      title: c.title,
+      filename: c.originalFilename,
+      contentType: c.contentType,
+      size: c.sizeBytes,
+      kind: c.mediaKind,
+      source: c.sourceHint,
+      participants: c.participants,
+      status: CallStatus.done,
+      createdAt: c.createdAt,
+      pipeline: meet ? Pipeline.meet : Pipeline.standard,
+      duration: c.durationSeconds ?? 1834,
+      steps: {
+        CallStep.probe: const StepState(status: StepStatus.done, note: 'vidéo Google Meet'),
+        CallStep.kdrive: const StepState(status: StepStatus.done, note: '2026/2026-11-14 10h03 Entretien'),
+        CallStep.transcribe: meet ? const StepState(status: StepStatus.done, note: '214 énoncés, 3 voix') : skipped,
+        CallStep.visual: meet ? const StepState(status: StepStatus.done, note: '180 images analysées') : skipped,
+        CallStep.fusion: meet ? done : skipped,
+        CallStep.dovetail: StepState(
+          status: StepStatus.done,
+          note: meet ? '96 blocs de transcription, vidéo rattachée' : 'importé — transcription par Dovetail en cours',
+        ),
+        CallStep.sidecars: meet ? const StepState(status: StepStatus.done) : skipped,
+      },
+      diarization: meet ? (report ?? _demoReport(blocking: false)) : null,
+      dovetailUrl: 'https://dovetail.com/',
+    );
+  }
+
+  Call _build({
+    required String id,
+    required String title,
+    required String filename,
+    required String contentType,
+    required int size,
+    required MediaKind kind,
+    required SourceHint source,
+    required List<String> participants,
+    required CallStatus status,
+    required DateTime createdAt,
+    Pipeline? pipeline,
+    CallStep? currentStep,
+    Map<CallStep, StepState> steps = const {},
+    DiarizationReport? diarization,
+    double? duration,
+    String? error,
+    String? dovetailUrl,
+  }) =>
+      Call(
+        id: id,
+        title: title,
+        originalFilename: filename,
+        contentType: contentType,
+        sizeBytes: size,
+        mediaKind: kind,
+        sourceHint: source,
+        participants: participants,
+        recordedAt: createdAt,
+        status: status,
+        currentStep: currentStep,
+        pipeline: pipeline,
+        steps: steps,
+        error: error,
+        durationSeconds: duration,
+        kdriveFolderPath: status == CallStatus.done || status == CallStatus.needsReview
+            ? '2026/${createdAt.toIso8601String().substring(0, 10)} $title'
+            : null,
+        kdriveUrl: null,
+        dovetailProjectId: 'demo-project',
+        dovetailUrl: dovetailUrl,
+        createdAt: createdAt,
+        updatedAt: DateTime.now(),
+        diarization: diarization,
+      );
+
+  DiarizationReport _demoReport({required bool blocking}) {
+    const lines = [
+      ('A', 'Camille Martin', "Merci d'avoir pris le temps pour cet entretien aujourd'hui."),
+      ('B', 'Bruno Diaz', 'Avec plaisir, on a pas mal de choses à raconter sur ce voyage.'),
+      ('A', 'Camille Martin', 'Comment avez-vous préparé votre itinéraire ?'),
+      ('C', 'Inès Moreau', "On a comparé plusieurs agences avant de choisir un circuit sur mesure."),
+      ('B', 'Bruno Diaz', 'Le plus dur, c’était de savoir à qui parler une fois sur place.'),
+    ];
+    return DiarizationReport(
+      blocking: blocking,
+      mapping: [
+        SpeakerMapping(
+          speaker: 'A',
+          name: 'Camille Martin',
+          share: 0.97,
+          observations: 64,
+          speakingSeconds: 612,
+          source: MappingSource.visual,
+          votes: const {'Camille Martin': 58.1, 'Bruno Diaz': 1.8},
+        ),
+        SpeakerMapping(
+          speaker: 'B',
+          name: 'Bruno Diaz',
+          share: 0.91,
+          observations: 71,
+          speakingSeconds: 804,
+          source: MappingSource.visual,
+          votes: const {'Bruno Diaz': 61.3, 'Inès Moreau': 6.1},
+        ),
+        SpeakerMapping(
+          speaker: 'C',
+          name: blocking ? null : 'Inès Moreau',
+          share: blocking ? 0 : 0.88,
+          observations: blocking ? 1 : 22,
+          speakingSeconds: 418,
+          source: blocking ? MappingSource.none : MappingSource.visual,
+          votes: blocking ? const {} : const {'Inès Moreau': 18.2, 'Bruno Diaz': 2.4},
+        ),
+      ],
+      utterances: [
+        for (var i = 0; i < lines.length; i++)
+          ReportUtterance(
+            id: i,
+            start: i * 9.0,
+            end: i * 9.0 + 8,
+            audioSpeaker: lines[i].$1,
+            speaker: blocking && lines[i].$1 == 'C' ? 'Intervenant C' : lines[i].$2,
+            source: i == 4 ? UtteranceSource.visualOverride : UtteranceSource.cluster,
+            text: lines[i].$3,
+          ),
+      ],
+      issues: [
+        if (blocking)
+          const DiarizationIssue(
+            code: 'cluster_no_visual_evidence',
+            severity: Severity.blocking,
+            speaker: 'C',
+            message:
+                "Aucun indice visuel fiable pour l'intervenant audio C (23 % du temps de parole) : nom non déterminé.",
+          ),
+        const DiarizationIssue(
+          code: 'utterance_mismatch',
+          severity: Severity.info,
+          speaker: 'C',
+          start: 36,
+          names: ['Bruno Diaz'],
+          message:
+              "À 00:36, l'image montre « Bruno Diaz » qui parle alors que l'audio attribue l'énoncé à « Inès Moreau » : ré-attribué à l’image.",
+        ),
+      ],
+      stats: const DiarizationStats(
+        utterances: 214,
+        clusters: 3,
+        visualSpeakers: ['Bruno Diaz', 'Camille Martin', 'Inès Moreau'],
+        observations: 180,
+        usableObservations: 162,
+        coverage: 0.86,
+        overrides: 7,
+      ),
+    );
+  }
+
+  void _seedDemo() {
+    final now = DateTime.now();
+    final meet = _build(
+      id: 'demo-meet',
+      title: 'Entretien Camille — retour de voyage',
+      filename: 'Entretien Camille (2026-11-14 10:03 GMT+1).mp4',
+      contentType: 'video/mp4',
+      size: 612 * 1024 * 1024,
+      kind: MediaKind.video,
+      source: SourceHint.auto,
+      participants: const ['Camille Martin'],
+      status: CallStatus.done,
+      createdAt: now.subtract(const Duration(days: 1, hours: 2)),
+    );
+    _calls['demo-meet'] = _finished(meet, meet: true);
+
+    final review = _build(
+      id: 'demo-review',
+      title: 'Discovery agence locale',
+      filename: 'xyz-abcd-efg (2026-11-13 16:30 GMT+1).mp4',
+      contentType: 'video/mp4',
+      size: 420 * 1024 * 1024,
+      kind: MediaKind.video,
+      source: SourceHint.auto,
+      participants: const [],
+      status: CallStatus.needsReview,
+      createdAt: now.subtract(const Duration(hours: 5)),
+      pipeline: Pipeline.meet,
+      currentStep: CallStep.fusion,
+      duration: 2410,
+      steps: const {
+        CallStep.probe: StepState(status: StepStatus.done, note: 'nom de fichier d’enregistrement Google Meet'),
+        CallStep.kdrive: StepState(status: StepStatus.done),
+        CallStep.transcribe: StepState(status: StepStatus.done, note: '301 énoncés, 3 voix'),
+        CallStep.visual: StepState(status: StepStatus.done, note: '240 images analysées'),
+        CallStep.fusion: StepState(status: StepStatus.done, note: '1 bloquante(s), 0 alerte(s)'),
+      },
+      diarization: _demoReport(blocking: true),
+    );
+    _calls['demo-review'] = review;
+
+    _calls['demo-audio'] = _finished(
+      _build(
+        id: 'demo-audio',
+        title: 'Appel client Dupont',
+        filename: 'appel_client_dupont.m4a',
+        contentType: 'audio/mp4',
+        size: 38 * 1024 * 1024,
+        kind: MediaKind.audio,
+        source: SourceHint.auto,
+        participants: const [],
+        status: CallStatus.done,
+        createdAt: now.subtract(const Duration(days: 3)),
+      ),
+      meet: false,
+    );
+  }
+}
