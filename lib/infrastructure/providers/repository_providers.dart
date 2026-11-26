@@ -2,9 +2,11 @@ import 'package:dio/dio.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:transcriptions/core/domain/model/server_info.dart';
 import 'package:transcriptions/core/domain/services/calls.repository.dart';
+import 'package:transcriptions/core/domain/services/file_saver.dart';
 import 'package:transcriptions/core/domain/services/folders.repository.dart';
 import 'package:transcriptions/infrastructure/api/dio_calls_repository.dart';
 import 'package:transcriptions/infrastructure/api/dio_folders_repository.dart';
+import 'package:transcriptions/infrastructure/files/file_picker_saver.dart';
 import 'package:transcriptions/infrastructure/http/auth_interceptor.dart';
 import 'package:transcriptions/infrastructure/memory/in_memory_calls_repository.dart';
 import 'package:transcriptions/infrastructure/memory/in_memory_folders_repository.dart';
@@ -41,3 +43,6 @@ FoldersRepository foldersRepository(Ref ref) {
   if (settings.isMemory) return InMemoryFoldersRepository();
   return DioFoldersRepository(ref.watch(dioProvider));
 }
+
+@Riverpod(keepAlive: true)
+FileSaver fileSaver(Ref ref) => FilePickerSaver();

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -126,6 +128,25 @@ class _TranscriptEditorState extends ConsumerState<TranscriptEditor> {
     super.dispose();
   }
 
+  bool _downloading = false;
+
+  /// Télécharge les sous-titres WebVTT (version corrigée, noms des voix compris).
+  Future<void> _downloadVtt() async {
+    setState(() => _downloading = true);
+    try {
+      final vtt = await ref.read(callsRepositoryProvider).transcriptVtt(widget.call.id);
+      final base = widget.call.title.replaceAll(RegExp(r'[\\/:*?"<>|]+'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+      final path = await ref
+          .read(fileSaverProvider)
+          .save('${base.isEmpty ? 'transcription' : base}.vtt', Uint8List.fromList(utf8.encode(vtt)), extension: 'vtt');
+      if (path != null && mounted) _snack(context, 'Sous-titres enregistrés : $path');
+    } catch (e) {
+      if (mounted) _snack(context, 'Téléchargement impossible : ${toApiException(e)}');
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
   CallTranscriptControllerProvider get _provider => callTranscriptControllerProvider(widget.call.id);
 
   /// Enregistre ; false (et message) si le serveur refuse.
@@ -220,6 +241,14 @@ class _TranscriptEditorState extends ConsumerState<TranscriptEditor> {
                   onPressed: () => showVoiceNamesDialog(context, widget.call, t, _apply),
                   icon: const Icon(Icons.record_voice_over_outlined, size: 18),
                   label: const Text('Nommer les voix'),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: _downloading ? null : _downloadVtt,
+                  icon: _downloading
+                      ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.download_outlined, size: 18),
+                  label: const Text('Sous-titres .vtt'),
                 ),
                 if (widget.call.dovetailUrl != null)
                   PopupMenuButton<void>(

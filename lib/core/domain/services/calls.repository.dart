@@ -34,6 +34,9 @@ abstract interface class CallsRepository {
   /// Corrige des répliques et/ou nomme les voix ; renvoie la transcription à jour.
   Future<CallTranscript> updateTranscript(String id, TranscriptEdit edit);
 
+  /// Sous-titres WebVTT de la transcription (corrections et noms des voix compris).
+  Future<String> transcriptVtt(String id);
+
   /// Vérifie tout de suite dans Dovetail ; [overwrite] remplace une transcription corrigée.
   Future<Call> refreshTranscript(String id, {bool overwrite = false});
 

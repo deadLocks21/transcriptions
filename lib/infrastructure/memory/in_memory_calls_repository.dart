@@ -153,6 +153,29 @@ class InMemoryCallsRepository implements CallsRepository {
     return saved;
   }
 
+  /// Démo : même forme que le serveur (une cue par réplique, fin à la suivante).
+  @override
+  Future<String> transcriptVtt(String id) async {
+    final t = await getTranscript(id);
+    String time(double s) {
+      final d = Duration(milliseconds: (s * 1000).round());
+      String two(int n) => n.toString().padLeft(2, '0');
+      return '${two(d.inHours)}:${two(d.inMinutes % 60)}:${two(d.inSeconds % 60)}.'
+          '${(d.inMilliseconds % 1000).toString().padLeft(3, '0')}';
+    }
+
+    final out = StringBuffer('WEBVTT\n\n');
+    for (final (i, l) in t.lines.indexed) {
+      final end = i + 1 < t.lines.length ? t.lines[i + 1].start : l.start + 4;
+      out
+        ..writeln(i + 1)
+        ..writeln('${time(l.start)} --> ${time(end)}')
+        ..writeln('<v ${t.displayName(l.speaker)}>${l.text}')
+        ..writeln();
+    }
+    return out.toString();
+  }
+
   @override
   Future<Call> refreshTranscript(String id, {bool overwrite = false}) async {
     final call = await get(id);

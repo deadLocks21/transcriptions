@@ -106,6 +106,15 @@ class DioCallsRepository implements CallsRepository {
       });
 
   @override
+  Future<String> transcriptVtt(String id) => _guard(() async {
+        final res = await _dio.get<String>(
+          '/calls/$id/transcript.vtt',
+          options: Options(responseType: ResponseType.plain),
+        );
+        return res.data ?? '';
+      });
+
+  @override
   Future<Call> refreshTranscript(String id, {bool overwrite = false}) => _guard(() async {
         final res = await _dio.post<dynamic>('/calls/$id/transcript/refresh', data: {'overwrite': overwrite});
         return callFromJson(_json(res));

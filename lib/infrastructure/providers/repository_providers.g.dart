@@ -142,3 +142,44 @@ final class FoldersRepositoryProvider
 }
 
 String _$foldersRepositoryHash() => r'219a82a874cec45545688703f95aacb66375f101';
+
+@ProviderFor(fileSaver)
+final fileSaverProvider = FileSaverProvider._();
+
+final class FileSaverProvider
+    extends $FunctionalProvider<FileSaver, FileSaver, FileSaver>
+    with $Provider<FileSaver> {
+  FileSaverProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'fileSaverProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$fileSaverHash();
+
+  @$internal
+  @override
+  $ProviderElement<FileSaver> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  FileSaver create(Ref ref) {
+    return fileSaver(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(FileSaver value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<FileSaver>(value),
+    );
+  }
+}
+
+String _$fileSaverHash() => r'ff9799393aaaaf18897644ba1fe954b4aff43131';

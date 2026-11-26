@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +10,7 @@ import 'package:transcriptions/core/domain/model/server_info.dart';
 import 'package:transcriptions/core/domain/model/transcript.dart';
 import 'package:transcriptions/core/domain/model/upload.dart';
 import 'package:transcriptions/core/domain/services/calls.repository.dart';
+import 'package:transcriptions/core/domain/services/file_saver.dart';
 import 'package:transcriptions/infrastructure/memory/in_memory_calls_repository.dart';
 import 'package:transcriptions/infrastructure/providers/repository_providers.dart';
 import 'package:transcriptions/infrastructure/providers/settings_providers.dart';
@@ -28,7 +32,17 @@ class _Audio implements MediaFile {
   Future<T> withAccess<T>(Future<T> Function() body) => body();
 }
 
-Future<ProviderContainer> _pump(WidgetTester tester, CallsRepository repo) async {
+class _FakeSaver implements FileSaver {
+  final saved = <(String, String, String)>[];
+
+  @override
+  Future<String?> save(String fileName, Uint8List bytes, {required String extension}) async {
+    saved.add((fileName, extension, utf8.decode(bytes)));
+    return '/Users/demo/Downloads/$fileName';
+  }
+}
+
+Future<ProviderContainer> _pump(WidgetTester tester, CallsRepository repo, {FileSaver? saver}) async {
   await initializeDateFormatting('fr');
   final container = ProviderContainer(
     overrides: [
@@ -36,6 +50,7 @@ Future<ProviderContainer> _pump(WidgetTester tester, CallsRepository repo) async
         InMemorySettingsRepository(const ApiSettings(baseUrl: 'memory', token: '')),
       ),
       callsRepositoryProvider.overrideWithValue(repo),
+      if (saver != null) fileSaverProvider.overrideWithValue(saver),
     ],
   );
   await container.read(apiSettingsControllerProvider.future);
@@ -131,6 +146,25 @@ void main() {
     await tester.tap(find.text('Vérifier maintenant'));
     await _settle(tester);
     expect(find.text('6 répliques · transcrite par Dovetail'), findsOneWidget);
+    await _teardown(tester, container);
+  });
+
+  testWidgets('télécharger les sous-titres .vtt, avec les noms des voix', (tester) async {
+    final repo = InMemoryCallsRepository();
+    final dupont = (await repo.list()).firstWhere((c) => c.title == _dupont);
+    await repo.updateTranscript(dupont.id, const TranscriptEdit(speakerNames: {'Participant 1': 'Léa Dupont'}));
+    final saver = _FakeSaver();
+    final container = await _pump(tester, repo, saver: saver);
+    await tester.tap(find.text(_dupont));
+    await _settle(tester);
+
+    await tester.tap(find.text('Sous-titres .vtt'));
+    await _settle(tester);
+    final (name, extension, content) = saver.saved.single;
+    expect(name, 'Appel client Dupont.vtt');
+    expect(extension, 'vtt');
+    expect(content, startsWith('WEBVTT\n\n1\n00:00:00.000 --> 00:00:06.000\n<v Léa Dupont>Bonjour'));
+    expect(find.text('Sous-titres enregistrés : /Users/demo/Downloads/Appel client Dupont.vtt'), findsOneWidget);
     await _teardown(tester, container);
   });
 }

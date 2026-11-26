@@ -8,7 +8,7 @@ part of 'calls_providers.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// Liste des appels, rafraîchie toutes les 2 s tant qu'un appel est en cours
+/// Liste des appels, du plus récent au plus ancien (date d'enregistrement), rafraîchie toutes les 2 s tant qu'un appel est en cours
 /// (un envoi en cours compte : l'appel est déjà déclaré, `awaitingUpload`).
 ///
 /// Ne surveille PAS la file d'uploads : c'est elle qui invalide cette liste à
@@ -18,7 +18,7 @@ part of 'calls_providers.dart';
 @ProviderFor(calls)
 final callsProvider = CallsProvider._();
 
-/// Liste des appels, rafraîchie toutes les 2 s tant qu'un appel est en cours
+/// Liste des appels, du plus récent au plus ancien (date d'enregistrement), rafraîchie toutes les 2 s tant qu'un appel est en cours
 /// (un envoi en cours compte : l'appel est déjà déclaré, `awaitingUpload`).
 ///
 /// Ne surveille PAS la file d'uploads : c'est elle qui invalide cette liste à
@@ -33,7 +33,7 @@ final class CallsProvider
           FutureOr<List<Call>>
         >
     with $FutureModifier<List<Call>>, $FutureProvider<List<Call>> {
-  /// Liste des appels, rafraîchie toutes les 2 s tant qu'un appel est en cours
+  /// Liste des appels, du plus récent au plus ancien (date d'enregistrement), rafraîchie toutes les 2 s tant qu'un appel est en cours
   /// (un envoi en cours compte : l'appel est déjà déclaré, `awaitingUpload`).
   ///
   /// Ne surveille PAS la file d'uploads : c'est elle qui invalide cette liste à
@@ -64,7 +64,7 @@ final class CallsProvider
   }
 }
 
-String _$callsHash() => r'41e8dbe0adc185dcb161db0fc23f086034eaf94f';
+String _$callsHash() => r'e8fed8bcd5f6d8a91645ee74ac49282725e4194b';
 
 /// Détail d'un appel : suivi rapproché pendant le traitement et l'écriture de
 /// transcription.md sur kDrive, plus espacé tant que Dovetail transcrit.
