@@ -85,6 +85,15 @@ class InMemoryCallsRepository implements CallsRepository {
   }
 
   @override
+  Future<Call> rename(String id, String title) async {
+    final call = await get(id);
+    final clean = title.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (clean.isEmpty) throw const ApiException('invalid_request', message: 'Titre vide', status: 400);
+    if (!call.canRename) throw const ApiException('invalid_state', status: 409);
+    return _calls[id] = call.copyWith(title: clean, updatedAt: DateTime.now());
+  }
+
+  @override
   Future<DiarizationReport> previewReview(String id, ReviewDecision decision) async {
     final call = await get(id);
     return _applyMapping(call.diarization ?? _demoReport(blocking: false), decision.mapping);

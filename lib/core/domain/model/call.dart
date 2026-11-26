@@ -87,9 +87,13 @@ class Call {
 
   StepState stepState(CallStep step) => steps[step] ?? const StepState(status: StepStatus.pending);
 
-  Call copyWith({CallStatus? status, DiarizationReport? diarization}) => Call(
+  /// Renommable hors traitement : en file ou en cours, le serveur lit le titre
+  /// pour nommer le dossier kDrive et la donnée Dovetail.
+  bool get canRename => status != CallStatus.queued && status != CallStatus.processing;
+
+  Call copyWith({String? title, CallStatus? status, DiarizationReport? diarization, DateTime? updatedAt}) => Call(
         id: id,
-        title: title,
+        title: title ?? this.title,
         originalFilename: originalFilename,
         contentType: contentType,
         sizeBytes: sizeBytes,
@@ -108,7 +112,7 @@ class Call {
         dovetailProjectId: dovetailProjectId,
         dovetailUrl: dovetailUrl,
         createdAt: createdAt,
-        updatedAt: updatedAt,
+        updatedAt: updatedAt ?? this.updatedAt,
         diarization: diarization ?? this.diarization,
       );
 

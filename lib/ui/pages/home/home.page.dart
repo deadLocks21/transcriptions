@@ -12,6 +12,7 @@ import 'package:transcriptions/ui/router/app_router.dart';
 import 'package:transcriptions/ui/theme/app_theme.dart';
 import 'package:transcriptions/ui/utils/format.dart';
 import 'package:transcriptions/ui/widgets/drop_zone.widget.dart';
+import 'package:transcriptions/ui/widgets/rename_call_dialog.widget.dart';
 import 'package:transcriptions/ui/widgets/status_chip.widget.dart';
 
 class HomePage extends ConsumerWidget {
@@ -112,6 +113,8 @@ class HomePage extends ConsumerWidget {
   }
 }
 
+enum _CallAction { rename }
+
 class _CallTile extends StatelessWidget {
   final Call call;
 
@@ -147,6 +150,20 @@ class _CallTile extends StatelessWidget {
               ),
             ),
           StatusChip(status: call.status),
+          // `onSelected` (et non `onTap`) : le dialogue s'ouvre après la fermeture du menu.
+          PopupMenuButton<_CallAction>(
+            tooltip: 'Actions',
+            onSelected: (action) => switch (action) {
+              _CallAction.rename => showRenameCallDialog(context, call),
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: _CallAction.rename,
+                enabled: call.canRename,
+                child: const ListTile(leading: Icon(Icons.edit_outlined), title: Text('Renommer…')),
+              ),
+            ],
+          ),
         ],
       ),
     );

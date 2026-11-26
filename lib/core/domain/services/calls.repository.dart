@@ -14,6 +14,9 @@ abstract interface class CallsRepository {
   Future<Call> uploadFile(String callId, MediaFile file, {void Function(int sent, int total)? onProgress});
 
   Future<Call> retry(String id);
+
+  /// Renomme l'appel : titre, dossier et fichier kDrive, donnée Dovetail.
+  Future<Call> rename(String id, String title);
   Future<DiarizationReport> previewReview(String id, ReviewDecision decision);
   Future<Call> submitReview(String id, ReviewDecision decision);
   Future<void> delete(String id);
