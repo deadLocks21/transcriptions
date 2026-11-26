@@ -3,9 +3,7 @@ import 'dart:async';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:transcriptions/core/domain/model/call.dart';
 import 'package:transcriptions/core/domain/model/server_info.dart';
-import 'package:transcriptions/core/domain/model/upload.dart';
 import 'package:transcriptions/infrastructure/providers/repository_providers.dart';
-import 'package:transcriptions/infrastructure/providers/uploads_providers.dart';
 
 part 'calls_providers.g.dart';
 
@@ -15,11 +13,16 @@ void _refreshIn(Ref ref, Duration delay) {
   ref.onDispose(timer.cancel);
 }
 
+/// Liste des appels, rafraîchie toutes les 2 s tant qu'un appel est en cours
+/// (un envoi en cours compte : l'appel est déjà déclaré, `awaitingUpload`).
+///
+/// Ne surveille PAS la file d'uploads : c'est elle qui invalide cette liste à
+/// la création et à la fin d'un envoi, et Riverpod refuse qu'un provider
+/// invalide un provider qui dépend de lui (`CircularDependencyError`).
 @riverpod
 Future<List<Call>> calls(Ref ref) async {
   final list = await ref.watch(callsRepositoryProvider).list();
-  final uploading = ref.watch(uploadsControllerProvider).any((t) => t.phase == UploadPhase.uploading);
-  _refreshIn(ref, list.any((c) => c.isActive) || uploading ? const Duration(seconds: 2) : const Duration(seconds: 20));
+  _refreshIn(ref, list.any((c) => c.isActive) ? const Duration(seconds: 2) : const Duration(seconds: 20));
   return list;
 }
 

@@ -8,9 +8,22 @@ part of 'calls_providers.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
+/// Liste des appels, rafraîchie toutes les 2 s tant qu'un appel est en cours
+/// (un envoi en cours compte : l'appel est déjà déclaré, `awaitingUpload`).
+///
+/// Ne surveille PAS la file d'uploads : c'est elle qui invalide cette liste à
+/// la création et à la fin d'un envoi, et Riverpod refuse qu'un provider
+/// invalide un provider qui dépend de lui (`CircularDependencyError`).
 
 @ProviderFor(calls)
 final callsProvider = CallsProvider._();
+
+/// Liste des appels, rafraîchie toutes les 2 s tant qu'un appel est en cours
+/// (un envoi en cours compte : l'appel est déjà déclaré, `awaitingUpload`).
+///
+/// Ne surveille PAS la file d'uploads : c'est elle qui invalide cette liste à
+/// la création et à la fin d'un envoi, et Riverpod refuse qu'un provider
+/// invalide un provider qui dépend de lui (`CircularDependencyError`).
 
 final class CallsProvider
     extends
@@ -20,6 +33,12 @@ final class CallsProvider
           FutureOr<List<Call>>
         >
     with $FutureModifier<List<Call>>, $FutureProvider<List<Call>> {
+  /// Liste des appels, rafraîchie toutes les 2 s tant qu'un appel est en cours
+  /// (un envoi en cours compte : l'appel est déjà déclaré, `awaitingUpload`).
+  ///
+  /// Ne surveille PAS la file d'uploads : c'est elle qui invalide cette liste à
+  /// la création et à la fin d'un envoi, et Riverpod refuse qu'un provider
+  /// invalide un provider qui dépend de lui (`CircularDependencyError`).
   CallsProvider._()
     : super(
         from: null,
@@ -45,7 +64,7 @@ final class CallsProvider
   }
 }
 
-String _$callsHash() => r'5f9a76efd279d3baa2a2d76b87ba2fa683df8d85';
+String _$callsHash() => r'f7ff021430bb9ec378326dc229df818b97790fed';
 
 @ProviderFor(callDetail)
 final callDetailProvider = CallDetailFamily._();
