@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -121,7 +122,7 @@ void main() {
     // Démo : l'entretien Camille est déjà dans Clients / Entretiens utilisateurs.
     expect(find.text('Clients / Entretiens utilisateurs'), findsOneWidget);
 
-    await tester.tap(find.descendant(of: _tile(_dupont), matching: find.byTooltip('Actions')));
+    await tester.tap(_tile(_dupont), buttons: kSecondaryButton); // clic droit
     await _settle(tester);
     await tester.tap(find.text('Dossiers…'));
     await _settle(tester);

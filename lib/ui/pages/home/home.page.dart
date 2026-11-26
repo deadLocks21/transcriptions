@@ -148,13 +148,14 @@ class _CallsSectionState extends ConsumerState<_CallsSection> {
       _unsorted => 'Non rangés',
       final id => tree.pathLabel(id),
     };
+    final compact = isCompactWidth(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text('Appels', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
         Row(
           children: [
-            Text('Appels', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-            const SizedBox(width: 16),
             Expanded(
               child: TextField(
                 controller: _search,
@@ -180,11 +181,26 @@ class _CallsSectionState extends ConsumerState<_CallsSection> {
                 selected: _folder,
                 label: filterLabel,
                 calls: widget.calls.value ?? const [],
+                compact: compact,
                 onSelected: (id) => setState(() => _folder = id),
               ),
             ],
           ],
         ),
+        // Mobile : le filtre actif s'affiche sous la recherche (le bouton n'est qu'une icône).
+        if (compact && filterLabel != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: InputChip(
+                avatar: const Icon(Icons.folder, size: 18),
+                label: Text(filterLabel, overflow: TextOverflow.ellipsis),
+                onDeleted: () => setState(() => _folder = null),
+                deleteButtonTooltipMessage: 'Retirer le filtre',
+              ),
+            ),
+          ),
         const SizedBox(height: 8),
         widget.calls.when(
           data: (all) {
@@ -222,12 +238,14 @@ class _CallsSectionState extends ConsumerState<_CallsSection> {
   }
 }
 
-/// Bouton de filtre par dossier : tous, non rangés, ou un dossier (avec ses sous-dossiers).
+/// Filtre par dossier : tous, non rangés, ou un dossier (avec ses sous-dossiers).
+/// Ordinateur : menu déroulant ; mobile : icône qui ouvre un panneau en bas de l'écran.
 class _FolderFilter extends StatelessWidget {
   final FolderTree tree;
   final String? selected;
   final String? label;
   final List<Call> calls;
+  final bool compact;
   final ValueChanged<String?> onSelected;
 
   const _FolderFilter({
@@ -235,51 +253,93 @@ class _FolderFilter extends StatelessWidget {
     required this.selected,
     required this.label,
     required this.calls,
+    required this.compact,
     required this.onSelected,
   });
 
-  @override
-  Widget build(BuildContext context) {
+  /// (valeur, libellé, profondeur, nombre d'appels, icône) ; « Tous » vaut '' (null n'appelle pas `onSelected`).
+  List<(String, String, int, int?, IconData)> get _entries => [
+        ('', 'Tous les dossiers', 0, null, Icons.all_inbox_outlined),
+        (_unsorted, 'Non rangés', 0, calls.where((c) => tree.resolve(c.folderIds).isEmpty).length, Icons.inbox_outlined),
+        for (final (folder, depth) in tree.flatten())
+          (folder.id, folder.name, depth, tree.callCount(folder.id, calls), Icons.folder_outlined),
+      ];
+
+  bool _isCurrent(String value) => (value == '' ? null : value) == selected;
+
+  Widget _row(BuildContext context, (String, String, int, int?, IconData) e) {
     final muted = context.appColors.muted;
-    PopupMenuItem<String?> item(String value, String text, {int depth = 0, int? count, IconData? icon}) {
-      final current = (value == '' ? null : value) == selected;
-      return PopupMenuItem<String?>(
-        value: value,
-        child: Padding(
-          padding: EdgeInsets.only(left: depth * 16.0),
-          child: Row(
+    final (value, text, depth, count, icon) = e;
+    final current = _isCurrent(value);
+    return Padding(
+      padding: EdgeInsets.only(left: depth * 16.0),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: current ? null : muted),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(fontWeight: current ? FontWeight.w700 : null),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (count != null) Text('  $count', style: TextStyle(color: muted)),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openSheet(BuildContext context) async {
+    final value = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.7),
+          child: ListView(
+            shrinkWrap: true,
             children: [
-              Icon(icon ?? Icons.folder_outlined, size: 18, color: current ? null : muted),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  text,
-                  style: TextStyle(fontWeight: current ? FontWeight.w700 : null),
-                  overflow: TextOverflow.ellipsis,
-                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                child: Text('Filtrer par dossier', style: Theme.of(ctx).textTheme.titleMedium),
               ),
-              if (count != null) Text('  $count', style: TextStyle(color: muted)),
+              for (final (i, e) in _entries.indexed) ...[
+                if (i == 2) const Divider(),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                  selected: _isCurrent(e.$1),
+                  title: _row(ctx, e),
+                  onTap: () => Navigator.pop(ctx, e.$1),
+                ),
+              ],
             ],
           ),
         ),
+      ),
+    );
+    if (value != null) onSelected(value == '' ? null : value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (compact) {
+      return IconButton(
+        tooltip: 'Filtrer par dossier',
+        onPressed: () => _openSheet(context),
+        icon: Badge(isLabelVisible: selected != null, child: Icon(selected == null ? Icons.filter_list : Icons.folder)),
       );
     }
-
+    final entries = _entries;
     return PopupMenuButton<String?>(
       tooltip: 'Filtrer par dossier',
-      // « Tous » passe par '' : une valeur null n'appelle pas `onSelected`.
       onSelected: (v) => onSelected(v == '' ? null : v),
       itemBuilder: (_) => [
-        item('', 'Tous les dossiers', icon: Icons.all_inbox_outlined),
-        item(
-          _unsorted,
-          'Non rangés',
-          icon: Icons.inbox_outlined,
-          count: calls.where((c) => tree.resolve(c.folderIds).isEmpty).length,
-        ),
-        const PopupMenuDivider(),
-        for (final (folder, depth) in tree.flatten())
-          item(folder.id, folder.name, depth: depth, count: tree.callCount(folder.id, calls)),
+        for (final (i, e) in entries.indexed) ...[
+          if (i == 2) const PopupMenuDivider(),
+          PopupMenuItem<String?>(value: e.$1, child: _row(context, e)),
+        ],
       ],
       child: Chip(
         avatar: Icon(selected == null ? Icons.filter_list : Icons.folder, size: 18),
@@ -296,11 +356,44 @@ class _FolderFilter extends StatelessWidget {
 
 enum _CallAction { rename, participants, folders }
 
+/// Ligne d'appel ; actions au clic droit (ordinateur) ou à l'appui long (mobile).
 class _CallTile extends StatelessWidget {
   final Call call;
   final FolderTree tree;
 
   const _CallTile({required this.call, required this.tree});
+
+  Future<void> _showActions(BuildContext context, Offset at) async {
+    final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final action = await showMenu<_CallAction>(
+      context: context,
+      position: RelativeRect.fromRect(at & const Size(1, 1), Offset.zero & overlay.size),
+      items: [
+        PopupMenuItem(
+          value: _CallAction.rename,
+          enabled: call.canRename,
+          child: const ListTile(leading: Icon(Icons.edit_outlined), title: Text('Renommer…')),
+        ),
+        const PopupMenuItem(
+          value: _CallAction.participants,
+          child: ListTile(leading: Icon(Icons.people_outline), title: Text('Participants…')),
+        ),
+        const PopupMenuItem(
+          value: _CallAction.folders,
+          child: ListTile(leading: Icon(Icons.folder_outlined), title: Text('Dossiers…')),
+        ),
+      ],
+    );
+    if (action == null || !context.mounted) return;
+    switch (action) {
+      case _CallAction.rename:
+        await showRenameCallDialog(context, call);
+      case _CallAction.participants:
+        await showParticipantsDialog(context, call);
+      case _CallAction.folders:
+        await showCallFoldersDialog(context, call);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -322,7 +415,12 @@ class _CallTile extends StatelessWidget {
             ),
           ],
         );
-    return ListTile(
+    return GestureDetector(
+      onSecondaryTapUp: (d) => _showActions(context, d.globalPosition),
+      onLongPressStart: (d) => _showActions(context, d.globalPosition),
+      child: Semantics(
+        onLongPressHint: 'Actions',
+        child: ListTile(
       onTap: () => context.push(AppRoutes.call(call.id)),
       leading: CircleAvatar(
         backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
@@ -348,32 +446,10 @@ class _CallTile extends StatelessWidget {
                 child: Icon(Icons.groups_outlined, size: 20, color: muted),
               ),
             ),
-          StatusChip(status: call.status),
-          // `onSelected` (et non `onTap`) : le dialogue s'ouvre après la fermeture du menu.
-          PopupMenuButton<_CallAction>(
-            tooltip: 'Actions',
-            onSelected: (action) => switch (action) {
-              _CallAction.rename => showRenameCallDialog(context, call),
-              _CallAction.participants => showParticipantsDialog(context, call),
-              _CallAction.folders => showCallFoldersDialog(context, call),
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: _CallAction.rename,
-                enabled: call.canRename,
-                child: const ListTile(leading: Icon(Icons.edit_outlined), title: Text('Renommer…')),
-              ),
-              const PopupMenuItem(
-                value: _CallAction.participants,
-                child: ListTile(leading: Icon(Icons.people_outline), title: Text('Participants…')),
-              ),
-              const PopupMenuItem(
-                value: _CallAction.folders,
-                child: ListTile(leading: Icon(Icons.folder_outlined), title: Text('Dossiers…')),
-              ),
-            ],
-          ),
+          StatusChip(status: call.status, compact: true),
         ],
+      ),
+        ),
       ),
     );
   }

@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,10 +46,10 @@ Future<void> _teardown(WidgetTester tester, ProviderContainer container) async {
 
 Future<void> _settle(WidgetTester tester) => tester.pumpAndSettle(const Duration(milliseconds: 100));
 
-/// Ouvre le menu « Actions » de la ligne [title] puis « Renommer… ».
+/// Clic droit sur la ligne [title] puis « Renommer… ».
 Future<void> _openRenameFromList(WidgetTester tester, String title) async {
   final tile = find.ancestor(of: find.text(title), matching: find.byType(ListTile));
-  await tester.tap(find.descendant(of: tile, matching: find.byTooltip('Actions')));
+  await tester.tap(tile, buttons: kSecondaryButton);
   await _settle(tester);
   await tester.tap(find.text('Renommer…'));
   await _settle(tester);

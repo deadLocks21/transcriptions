@@ -90,3 +90,6 @@ abstract final class AppTheme {
     );
   }
 }
+
+/// Largeur de téléphone : actions regroupées dans des menus, filtres en panneau.
+bool isCompactWidth(BuildContext context) => MediaQuery.sizeOf(context).width < 600;

@@ -237,26 +237,37 @@ class _TranscriptEditorState extends ConsumerState<TranscriptEditor> {
             Row(
               children: [
                 Expanded(child: Text('Transcription', style: _titleStyle(context))),
-                OutlinedButton.icon(
-                  onPressed: () => showVoiceNamesDialog(context, widget.call, t, _apply),
-                  icon: const Icon(Icons.record_voice_over_outlined, size: 18),
-                  label: const Text('Nommer les voix'),
-                ),
-                const SizedBox(width: 8),
-                OutlinedButton.icon(
-                  onPressed: _downloading ? null : _downloadVtt,
-                  icon: _downloading
-                      ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.download_outlined, size: 18),
-                  label: const Text('Sous-titres .vtt'),
-                ),
-                if (widget.call.dovetailUrl != null)
-                  PopupMenuButton<void>(
-                    tooltip: 'Plus d’actions',
-                    itemBuilder: (_) => [
-                      PopupMenuItem(onTap: () => _reload(t), child: const Text('Recharger depuis Dovetail')),
-                    ],
+                if (_downloading)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 12),
+                    child: SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)),
                   ),
+                PopupMenuButton<VoidCallback>(
+                  tooltip: 'Plus d’actions',
+                  onSelected: (run) => run(),
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: () => showVoiceNamesDialog(context, widget.call, t, _apply),
+                      child: const ListTile(
+                        leading: Icon(Icons.record_voice_over_outlined),
+                        title: Text('Nommer les voix…'),
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: _downloadVtt,
+                      enabled: !_downloading,
+                      child: const ListTile(
+                        leading: Icon(Icons.download_outlined),
+                        title: Text('Télécharger les sous-titres (.vtt)'),
+                      ),
+                    ),
+                    if (widget.call.dovetailUrl != null)
+                      PopupMenuItem(
+                        value: () => _reload(t),
+                        child: const ListTile(leading: Icon(Icons.refresh), title: Text('Recharger depuis Dovetail…')),
+                      ),
+                  ],
+                ),
               ],
             ),
             const SizedBox(height: 4),
@@ -447,6 +458,7 @@ class _LineTileState extends State<_LineTile> {
     final colors = context.appColors;
     final line = widget.line;
     final name = widget.transcript.displayName(line.speaker);
+    final compact = isCompactWidth(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -455,7 +467,7 @@ class _LineTileState extends State<_LineTile> {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: SizedBox(
-              width: 64,
+              width: compact ? 52 : 64,
               child: Text(formatTimestamp(line.start), style: TextStyle(color: colors.muted, fontSize: 13)),
             ),
           ),
@@ -477,7 +489,13 @@ class _LineTileState extends State<_LineTile> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        Flexible(
+                          child: Text(
+                            name,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
                         Icon(Icons.arrow_drop_down, size: 18, color: colors.muted),
                         if (line.edited)
                           Tooltip(
@@ -492,7 +510,17 @@ class _LineTileState extends State<_LineTile> {
               ],
             ),
           ),
-          if (!widget.editing) ...[
+          if (!widget.editing && compact)
+            PopupMenuButton<VoidCallback>(
+              tooltip: 'Actions sur la réplique',
+              iconSize: 18,
+              onSelected: (run) => run(),
+              itemBuilder: (_) => [
+                PopupMenuItem(value: widget.onEdit, child: const Text('Corriger')),
+                PopupMenuItem(value: widget.onDelete, child: const Text('Supprimer')),
+              ],
+            )
+          else if (!widget.editing) ...[
             IconButton(
               tooltip: 'Corriger la réplique',
               visualDensity: VisualDensity.compact,

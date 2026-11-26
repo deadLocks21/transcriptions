@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide StepState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:transcriptions/core/domain/model/call.dart';
@@ -43,38 +43,40 @@ class CallDetailPage extends ConsumerWidget {
     if (context.mounted) context.pop();
   }
 
+  /// Ordinateur : une icône par action ; mobile : un menu, pour laisser la place au titre.
+  List<Widget> _actions(BuildContext context, WidgetRef ref, Call call) {
+    final actions = <(String, IconData, VoidCallback)>[
+      ('Dossiers', Icons.folder_outlined, () => showCallFoldersDialog(context, call)),
+      ('Participants', Icons.people_outline, () => showParticipantsDialog(context, call)),
+      if (call.canRename) ('Renommer', Icons.edit_outlined, () => showRenameCallDialog(context, call)),
+      if (call.status != CallStatus.processing)
+        ('Retirer de la liste', Icons.delete_outline, () => _delete(context, ref, call)),
+    ];
+    if (!isCompactWidth(context)) {
+      return [
+        for (final (label, icon, onPressed) in actions)
+          IconButton(tooltip: label, onPressed: onPressed, icon: Icon(icon)),
+      ];
+    }
+    return [
+      PopupMenuButton<VoidCallback>(
+        tooltip: 'Actions',
+        onSelected: (run) => run(),
+        itemBuilder: (_) => [
+          for (final (label, icon, onPressed) in actions)
+            PopupMenuItem(value: onPressed, child: ListTile(leading: Icon(icon), title: Text('$label…'))),
+        ],
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(callDetailProvider(callId));
     return Scaffold(
       appBar: AppBar(
         title: Text(detail.value?.title ?? 'Appel', overflow: TextOverflow.ellipsis),
-        actions: [
-          if (detail.value case final call?)
-            IconButton(
-              tooltip: 'Dossiers',
-              onPressed: () => showCallFoldersDialog(context, call),
-              icon: const Icon(Icons.folder_outlined),
-            ),
-          if (detail.value case final call?)
-            IconButton(
-              tooltip: 'Participants',
-              onPressed: () => showParticipantsDialog(context, call),
-              icon: const Icon(Icons.people_outline),
-            ),
-          if (detail.value case final call? when call.canRename)
-            IconButton(
-              tooltip: 'Renommer',
-              onPressed: () => showRenameCallDialog(context, call),
-              icon: const Icon(Icons.edit_outlined),
-            ),
-          if (detail.value case final call? when call.status != CallStatus.processing)
-            IconButton(
-              tooltip: 'Retirer de la liste',
-              onPressed: () => _delete(context, ref, call),
-              icon: const Icon(Icons.delete_outline),
-            ),
-        ],
+        actions: [if (detail.value case final call?) ..._actions(context, ref, call)],
       ),
       body: detail.when(
         data: (call) => Center(
@@ -157,7 +159,11 @@ class _HeaderCard extends ConsumerWidget {
                 for (final (icon, label) in facts)
                   Row(
                     mainAxisSize: MainAxisSize.min,
-                    children: [Icon(icon, size: 16, color: muted), const SizedBox(width: 4), Text(label)],
+                    children: [
+                      Icon(icon, size: 16, color: muted),
+                      const SizedBox(width: 4),
+                      Flexible(child: Text(label)), // long (dossiers, participants) : revient à la ligne
+                    ],
                   ),
               ],
             ),
@@ -223,6 +229,18 @@ class _StepsCard extends StatelessWidget {
 
   const _StepsCard({required this.call});
 
+  /// La note date de l'exécution de l'étape : certaines sont dépassées depuis
+  /// (dossier renommé, transcription récupérée).
+  String? _currentNote(CallStep step, StepState state) {
+    if (state.status != StepStatus.done) return state.note;
+    return switch (step) {
+      CallStep.kdrive when call.kdriveFolderPath != null => call.kdriveFolderPath,
+      CallStep.dovetail when call.pipeline == Pipeline.standard && call.transcript.status == TranscriptStatus.ready =>
+        'importé — transcription récupérée',
+      _ => state.note,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
@@ -250,7 +268,7 @@ class _StepsCard extends StatelessWidget {
                   StepStatus.skipped => (Icons.remove_circle_outline, colors.muted),
                   StepStatus.pending => (Icons.radio_button_unchecked, colors.muted),
                 };
-                final detail = state.error ?? state.note;
+                final detail = state.error ?? _currentNote(step, state);
                 return ListTile(
                   dense: true,
                   leading: state.status == StepStatus.running
@@ -322,10 +340,13 @@ class DiarizationSummary extends StatelessWidget {
                         style: TextStyle(fontWeight: FontWeight.w600, color: m.name == null ? colors.warning : null),
                       ),
                     ),
-                    Text(
-                      '${formatDuration(m.speakingSeconds)} · ${m.observations} img · '
-                      '${m.source == MappingSource.visual ? percent(m.share) : mappingSourceLabel(m.source)}',
-                      style: TextStyle(color: colors.muted, fontSize: 13),
+                    Flexible(
+                      child: Text(
+                        '${formatDuration(m.speakingSeconds)} · ${m.observations} img · '
+                        '${m.source == MappingSource.visual ? percent(m.share) : mappingSourceLabel(m.source)}',
+                        textAlign: TextAlign.end,
+                        style: TextStyle(color: colors.muted, fontSize: 13),
+                      ),
                     ),
                   ],
                 ),

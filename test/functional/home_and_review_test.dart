@@ -41,8 +41,9 @@ void main() {
     expect(find.text('Déposez vos enregistrements d’appels ici'), findsOneWidget);
     expect(find.text('Entretien Camille — retour de voyage'), findsOneWidget);
     expect(find.text('Discovery agence locale'), findsOneWidget);
-    expect(find.text('À valider'), findsOneWidget);
-    expect(find.text('Terminé'), findsNWidgets(2));
+    // Statut en icône, libellé en infobulle.
+    expect(find.byTooltip('À valider'), findsOneWidget);
+    expect(find.byTooltip('Terminé'), findsNWidgets(2));
     await _teardown(tester, container);
   });
 

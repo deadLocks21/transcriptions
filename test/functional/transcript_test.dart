@@ -85,7 +85,9 @@ void main() {
     expect(find.text('Participant 1'), findsNWidgets(3));
 
     // Voix nommée : remplace le libellé partout et rejoint les participants.
-    await tester.tap(find.text('Nommer les voix'));
+    await tester.tap(find.byTooltip('Plus d’actions'));
+    await _settle(tester);
+    await tester.tap(find.text('Nommer les voix…'));
     await _settle(tester);
     await tester.enterText(find.widgetWithText(TextField, 'Nom de « Participant 1 »'), 'Léa Dupont');
     await tester.tap(find.widgetWithText(FilledButton, 'Enregistrer'));
@@ -158,7 +160,9 @@ void main() {
     await tester.tap(find.text(_dupont));
     await _settle(tester);
 
-    await tester.tap(find.text('Sous-titres .vtt'));
+    await tester.tap(find.byTooltip('Plus d’actions'));
+    await _settle(tester);
+    await tester.tap(find.text('Télécharger les sous-titres (.vtt)'));
     await _settle(tester);
     final (name, extension, content) = saver.saved.single;
     expect(name, 'Appel client Dupont.vtt');

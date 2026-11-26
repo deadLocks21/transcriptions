@@ -3,10 +3,12 @@ import 'package:transcriptions/core/domain/model/call.dart';
 import 'package:transcriptions/ui/theme/app_theme.dart';
 import 'package:transcriptions/ui/utils/format.dart';
 
+/// Statut d'un appel : pastille avec libellé, ou icône seule ([compact], libellé en infobulle).
 class StatusChip extends StatelessWidget {
   final CallStatus status;
+  final bool compact;
 
-  const StatusChip({super.key, required this.status});
+  const StatusChip({super.key, required this.status, this.compact = false});
 
   @override
   Widget build(BuildContext context) {
@@ -18,6 +20,12 @@ class StatusChip extends StatelessWidget {
       CallStatus.awaitingUpload => (colors.muted, Icons.cloud_off),
       CallStatus.queued || CallStatus.processing => (colors.info, Icons.autorenew),
     };
+    if (compact) {
+      return Tooltip(
+        message: statusLabel(status),
+        child: Icon(icon, size: 20, color: color, semanticLabel: statusLabel(status)),
+      );
+    }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(

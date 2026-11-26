@@ -44,7 +44,7 @@ Finder get _dialogField => find.descendant(of: find.byType(AlertDialog), matchin
 
 Future<void> _openParticipantsFromList(WidgetTester tester, String title) async {
   final tile = find.ancestor(of: find.text(title), matching: find.byType(ListTile));
-  await tester.tap(find.descendant(of: tile, matching: find.byTooltip('Actions')));
+  await tester.longPress(tile); // appui long (mobile)
   await _settle(tester);
   await tester.tap(find.text('Participants…'));
   await _settle(tester);
