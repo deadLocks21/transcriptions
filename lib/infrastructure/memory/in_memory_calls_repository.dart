@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:transcriptions/core/application/services/participants.service.dart';
 import 'package:transcriptions/core/domain/model/call.dart';
 import 'package:transcriptions/core/domain/model/diarization.dart';
 import 'package:transcriptions/core/domain/model/media_file.dart';
@@ -91,6 +92,12 @@ class InMemoryCallsRepository implements CallsRepository {
     if (clean.isEmpty) throw const ApiException('invalid_request', message: 'Titre vide', status: 400);
     if (!call.canRename) throw const ApiException('invalid_state', status: 409);
     return _calls[id] = call.copyWith(title: clean, updatedAt: DateTime.now());
+  }
+
+  @override
+  Future<Call> updateParticipants(String id, List<String> participants) async {
+    final call = await get(id);
+    return _calls[id] = call.copyWith(participants: cleanParticipants(participants), updatedAt: DateTime.now());
   }
 
   @override

@@ -76,6 +76,11 @@ class DioCallsRepository implements CallsRepository {
       _guard(() async => callFromJson(_json(await _dio.patch<dynamic>('/calls/$id', data: {'title': title}))));
 
   @override
+  Future<Call> updateParticipants(String id, List<String> participants) => _guard(
+        () async => callFromJson(_json(await _dio.patch<dynamic>('/calls/$id', data: {'participants': participants}))),
+      );
+
+  @override
   Future<DiarizationReport> previewReview(String id, ReviewDecision decision) => _guard(() async {
         final res = await _dio.post<dynamic>('/calls/$id/review/preview', data: reviewToJson(decision));
         return diarizationFromJson(_json(res));

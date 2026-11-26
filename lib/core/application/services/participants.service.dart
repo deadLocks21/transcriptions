@@ -1,10 +1,67 @@
+import 'package:transcriptions/core/domain/model/call.dart';
+
 /// Découpe la saisie libre des participants (« Camille, Bruno ; Inès »).
-List<String> parseParticipants(String raw) => raw
-    .split(RegExp(r'[,;\n]'))
-    .map((s) => s.trim())
-    .where((s) => s.isNotEmpty)
-    .toSet()
-    .toList();
+List<String> parseParticipants(String raw) => cleanParticipants(raw.split(RegExp(r'[,;\n]')));
+
+const _accented = 'àáâãäåçèéêëìíîïñòóôõöøùúûüýÿ';
+const _plain = 'aaaaaaceeeeiiiinoooooouuuuyy';
+
+/// Forme de comparaison : minuscules, sans accents, espaces compactés.
+String searchKey(String s) => s
+    .toLowerCase()
+    .split('')
+    .map((c) {
+      final i = _accented.indexOf(c);
+      return i < 0 ? c : _plain[i];
+    })
+    .join()
+    .replaceAll('æ', 'ae')
+    .replaceAll('œ', 'oe')
+    .replaceAll('ß', 'ss')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();
+
+/// Espaces compactés, vides retirés, doublons écartés à la casse / aux accents
+/// près (la première graphie gagne) — même règle que le serveur.
+List<String> cleanParticipants(Iterable<String> names) {
+  final seen = <String>{};
+  final out = <String>[];
+  for (final raw in names) {
+    final name = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (name.isEmpty || !seen.add(searchKey(name))) continue;
+    out.add(name);
+  }
+  return out;
+}
+
+/// Vrai si chaque mot de [query] figure dans le titre, un participant ou le
+/// nom de fichier (« camille ines » → les points où Camille ET Inès étaient).
+bool callMatches(Call call, String query) {
+  final words = searchKey(query).split(' ').where((w) => w.isNotEmpty);
+  if (words.isEmpty) return true;
+  final haystack = searchKey([call.title, ...call.participants, call.originalFilename].join(' \u0000 '));
+  return words.every(haystack.contains);
+}
+
+/// Participants déjà saisis sur les appels, du plus fréquent au plus rare
+/// (suggestions pour garder une graphie unique et faciliter la recherche).
+List<String> knownParticipants(Iterable<Call> calls) {
+  final counts = <String, int>{};
+  final spelling = <String, String>{};
+  for (final call in calls) {
+    for (final name in call.participants) {
+      final key = searchKey(name);
+      spelling.putIfAbsent(key, () => name);
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+  }
+  final keys = counts.keys.toList()
+    ..sort((a, b) {
+      final byCount = counts[b]!.compareTo(counts[a]!);
+      return byCount != 0 ? byCount : a.compareTo(b);
+    });
+  return [for (final k in keys) spelling[k]!];
+}
 
 /// Titre proposé à partir du nom de fichier (sans extension ni date Meet).
 String suggestedTitle(String filename) {

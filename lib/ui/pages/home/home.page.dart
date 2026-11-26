@@ -2,6 +2,7 @@ import 'package:cross_file/cross_file.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:transcriptions/core/application/services/participants.service.dart';
 import 'package:transcriptions/core/domain/model/call.dart';
 import 'package:transcriptions/core/domain/model/upload.dart';
 import 'package:transcriptions/infrastructure/files/xfile_media_file.dart';
@@ -12,6 +13,7 @@ import 'package:transcriptions/ui/router/app_router.dart';
 import 'package:transcriptions/ui/theme/app_theme.dart';
 import 'package:transcriptions/ui/utils/format.dart';
 import 'package:transcriptions/ui/widgets/drop_zone.widget.dart';
+import 'package:transcriptions/ui/widgets/participants_dialog.widget.dart';
 import 'package:transcriptions/ui/widgets/rename_call_dialog.widget.dart';
 import 'package:transcriptions/ui/widgets/status_chip.widget.dart';
 
@@ -75,35 +77,7 @@ class HomePage extends ConsumerWidget {
                 ),
                 for (final task in uploads) ...[const SizedBox(height: 12), _UploadTile(task: task)],
                 const SizedBox(height: 24),
-                Text('Appels', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                calls.when(
-                  data: (list) => list.isEmpty
-                      ? Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 32),
-                          child: Text(
-                            'Aucun appel pour l’instant.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: context.appColors.muted),
-                          ),
-                        )
-                      : Card(
-                          clipBehavior: Clip.antiAlias,
-                          child: Column(
-                            children: [
-                              for (var i = 0; i < list.length; i++) ...[
-                                if (i > 0) const Divider(height: 1),
-                                _CallTile(call: list[i]),
-                              ],
-                            ],
-                          ),
-                        ),
-                  loading: () => const Padding(
-                    padding: EdgeInsets.all(32),
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-                  error: (e, _) => _ErrorCard(message: e.toString(), onRetry: () => ref.invalidate(callsProvider)),
-                ),
+                _CallsSection(calls: calls, onRetry: () => ref.invalidate(callsProvider)),
               ],
             ),
           ),
@@ -113,7 +87,91 @@ class HomePage extends ConsumerWidget {
   }
 }
 
-enum _CallAction { rename }
+/// Liste des appels avec recherche par titre, participant ou nom de fichier.
+class _CallsSection extends StatefulWidget {
+  final AsyncValue<List<Call>> calls;
+  final VoidCallback onRetry;
+
+  const _CallsSection({required this.calls, required this.onRetry});
+
+  @override
+  State<_CallsSection> createState() => _CallsSectionState();
+}
+
+class _CallsSectionState extends State<_CallsSection> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Widget _message(String text) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 32),
+        child: Text(text, textAlign: TextAlign.center, style: TextStyle(color: context.appColors.muted)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final query = _search.text.trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text('Appels', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(width: 16),
+            Expanded(
+              child: TextField(
+                controller: _search,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  isDense: true,
+                  prefixIcon: const Icon(Icons.search, size: 20),
+                  hintText: 'Rechercher un titre ou un participant',
+                  suffixIcon: query.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Effacer la recherche',
+                          icon: const Icon(Icons.close, size: 18),
+                          onPressed: () => setState(_search.clear),
+                        ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        widget.calls.when(
+          data: (all) {
+            if (all.isEmpty) return _message('Aucun appel pour l’instant.');
+            final list = all.where((c) => callMatches(c, query)).toList();
+            if (list.isEmpty) return _message('Aucun appel ne correspond à « $query ».');
+            return Card(
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  for (var i = 0; i < list.length; i++) ...[
+                    if (i > 0) const Divider(height: 1),
+                    _CallTile(call: list[i]),
+                  ],
+                ],
+              ),
+            );
+          },
+          loading: () => const Padding(
+            padding: EdgeInsets.all(32),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          error: (e, _) => _ErrorCard(message: e.toString(), onRetry: widget.onRetry),
+        ),
+      ],
+    );
+  }
+}
+
+enum _CallAction { rename, participants }
 
 class _CallTile extends StatelessWidget {
   final Call call;
@@ -137,7 +195,27 @@ class _CallTile extends StatelessWidget {
         child: Icon(call.mediaKind == MediaKind.video ? Icons.videocam_outlined : Icons.mic_none),
       ),
       title: Text(call.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(subtitle, style: TextStyle(color: muted)),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(subtitle, style: TextStyle(color: muted)),
+          if (call.participants.isNotEmpty)
+            Row(
+              children: [
+                Icon(Icons.people_outline, size: 14, color: muted),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    call.participants.join(', '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: muted),
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -155,12 +233,17 @@ class _CallTile extends StatelessWidget {
             tooltip: 'Actions',
             onSelected: (action) => switch (action) {
               _CallAction.rename => showRenameCallDialog(context, call),
+              _CallAction.participants => showParticipantsDialog(context, call),
             },
             itemBuilder: (_) => [
               PopupMenuItem(
                 value: _CallAction.rename,
                 enabled: call.canRename,
                 child: const ListTile(leading: Icon(Icons.edit_outlined), title: Text('Renommer…')),
+              ),
+              const PopupMenuItem(
+                value: _CallAction.participants,
+                child: ListTile(leading: Icon(Icons.people_outline), title: Text('Participants…')),
               ),
             ],
           ),

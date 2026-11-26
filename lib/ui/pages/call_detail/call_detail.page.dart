@@ -8,6 +8,7 @@ import 'package:transcriptions/infrastructure/providers/repository_providers.dar
 import 'package:transcriptions/ui/pages/call_detail/review_panel.widget.dart';
 import 'package:transcriptions/ui/theme/app_theme.dart';
 import 'package:transcriptions/ui/utils/format.dart';
+import 'package:transcriptions/ui/widgets/participants_dialog.widget.dart';
 import 'package:transcriptions/ui/widgets/rename_call_dialog.widget.dart';
 import 'package:transcriptions/ui/widgets/severity_icon.widget.dart';
 import 'package:transcriptions/ui/widgets/status_chip.widget.dart';
@@ -45,6 +46,12 @@ class CallDetailPage extends ConsumerWidget {
       appBar: AppBar(
         title: Text(detail.value?.title ?? 'Appel', overflow: TextOverflow.ellipsis),
         actions: [
+          if (detail.value case final call?)
+            IconButton(
+              tooltip: 'Participants',
+              onPressed: () => showParticipantsDialog(context, call),
+              icon: const Icon(Icons.people_outline),
+            ),
           if (detail.value case final call? when call.canRename)
             IconButton(
               tooltip: 'Renommer',

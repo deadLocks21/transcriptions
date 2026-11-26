@@ -91,7 +91,7 @@ class Call {
   /// pour nommer le dossier kDrive et la donnée Dovetail.
   bool get canRename => status != CallStatus.queued && status != CallStatus.processing;
 
-  Call copyWith({String? title, CallStatus? status, DiarizationReport? diarization, DateTime? updatedAt}) => Call(
+  Call copyWith({String? title, List<String>? participants, CallStatus? status, DiarizationReport? diarization, DateTime? updatedAt}) => Call(
         id: id,
         title: title ?? this.title,
         originalFilename: originalFilename,
@@ -99,7 +99,7 @@ class Call {
         sizeBytes: sizeBytes,
         mediaKind: mediaKind,
         sourceHint: sourceHint,
-        participants: participants,
+        participants: participants ?? this.participants,
         recordedAt: recordedAt,
         status: status ?? this.status,
         currentStep: currentStep,

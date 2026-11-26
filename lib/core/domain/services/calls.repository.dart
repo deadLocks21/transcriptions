@@ -17,6 +17,9 @@ abstract interface class CallsRepository {
 
   /// Renomme l'appel : titre, dossier et fichier kDrive, donnée Dovetail.
   Future<Call> rename(String id, String title);
+
+  /// Participants saisis après coup (local, pour la recherche ; modifiables à tout moment).
+  Future<Call> updateParticipants(String id, List<String> participants);
   Future<DiarizationReport> previewReview(String id, ReviewDecision decision);
   Future<Call> submitReview(String id, ReviewDecision decision);
   Future<void> delete(String id);
