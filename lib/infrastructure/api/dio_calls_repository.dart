@@ -76,6 +76,15 @@ class DioCallsRepository implements CallsRepository {
       _guard(() async => callFromJson(_json(await _dio.patch<dynamic>('/calls/$id', data: {'title': title}))));
 
   @override
+  Future<Call> importFromDovetail(String url, {List<String> participants = const []}) => _guard(() async {
+        final res = await _dio.post<dynamic>('/calls/import/dovetail', data: {
+          'url': url,
+          if (participants.isNotEmpty) 'participants': participants,
+        });
+        return callFromJson(_json(res));
+      });
+
+  @override
   Future<Call> updateParticipants(String id, List<String> participants) => _guard(
         () async => callFromJson(_json(await _dio.patch<dynamic>('/calls/$id', data: {'participants': participants}))),
       );

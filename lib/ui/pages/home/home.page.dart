@@ -8,6 +8,7 @@ import 'package:transcriptions/core/domain/model/upload.dart';
 import 'package:transcriptions/infrastructure/files/xfile_media_file.dart';
 import 'package:transcriptions/infrastructure/providers/calls_providers.dart';
 import 'package:transcriptions/infrastructure/providers/uploads_providers.dart';
+import 'package:transcriptions/ui/pages/home/dovetail_import_dialog.widget.dart';
 import 'package:transcriptions/ui/pages/home/upload_dialog.widget.dart';
 import 'package:transcriptions/ui/router/app_router.dart';
 import 'package:transcriptions/ui/theme/app_theme.dart';
@@ -74,6 +75,14 @@ class HomePage extends ConsumerWidget {
                       : info.meetDiarization
                           ? 'Archivé sur kDrive, envoyé dans Dovetail — vidéos Meet re-diarisées à l’image'
                           : 'Archivé sur kDrive, envoyé dans Dovetail',
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () => showDovetailImportDialog(context),
+                    icon: const Icon(Icons.link),
+                    label: const Text('Importer depuis Dovetail'),
+                  ),
                 ),
                 for (final task in uploads) ...[const SizedBox(height: 12), _UploadTile(task: task)],
                 const SizedBox(height: 24),

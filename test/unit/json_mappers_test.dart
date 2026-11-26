@@ -59,4 +59,30 @@ void main() {
       {'mode': 'meet', 'mapping': {'A': 'Camille', 'B': null}, 'apply_visual_overrides': false},
     );
   });
+
+  test("callFromJson lit un import Dovetail (pipeline import, étape download)", () {
+    final call = callFromJson({
+      'id': 'c2',
+      'title': 'Cadrage',
+      'original_filename': 'a.mov',
+      'content_type': 'video/quicktime',
+      'size_bytes': 10,
+      'media_kind': 'video',
+      'source_hint': 'other',
+      'participants': [],
+      'status': 'processing',
+      'current_step': 'download',
+      'pipeline': 'import',
+      'steps': {
+        'download': {'status': 'running', 'note': 'téléchargement : 42 %'},
+      },
+      'kdrive': {'folder_path': null, 'file_id': null, 'url': null},
+      'dovetail': {'project_id': 'p', 'data_id': 'd', 'url': 'https://x.dovetail.com/data/d'},
+      'created_at': '2026-11-14T09:04:00.000Z',
+      'updated_at': '2026-11-14T09:05:00.000Z',
+    });
+    expect(call.pipeline, Pipeline.import);
+    expect(call.currentStep, CallStep.download);
+    expect(call.stepState(CallStep.download).note, 'téléchargement : 42 %');
+  });
 }

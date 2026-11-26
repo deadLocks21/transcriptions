@@ -4,12 +4,13 @@ enum CallStatus { awaitingUpload, queued, processing, needsReview, done, failed 
 
 enum SourceHint { auto, meet, other }
 
-enum Pipeline { standard, meet }
+/// `import` : donnée déjà transcrite dans Dovetail, récupérée par lien et archivée sur kDrive.
+enum Pipeline { standard, meet, import }
 
 enum MediaKind { audio, video }
 
 /// Étapes du pipeline serveur, dans l'ordre d'exécution.
-enum CallStep { probe, kdrive, transcribe, visual, fusion, dovetail, sidecars }
+enum CallStep { download, probe, kdrive, transcribe, visual, fusion, dovetail, sidecars }
 
 enum StepStatus { pending, running, done, skipped, failed }
 

@@ -209,8 +209,12 @@ class _StepsCard extends StatelessWidget {
     final colors = context.appColors;
     final steps = CallStep.values.where((s) {
       // Étapes Meet masquées tant que le pipeline n'est pas connu / pour l'import standard.
-      final meetOnly = {CallStep.transcribe, CallStep.visual, CallStep.fusion, CallStep.sidecars}.contains(s);
-      return !meetOnly || call.pipeline == Pipeline.meet || call.stepState(s).status == StepStatus.failed;
+      if (call.stepState(s).status == StepStatus.failed) return true;
+      return switch (call.pipeline) {
+        Pipeline.import => const {CallStep.download, CallStep.probe, CallStep.kdrive, CallStep.sidecars}.contains(s),
+        Pipeline.meet => s != CallStep.download,
+        _ => const {CallStep.probe, CallStep.kdrive, CallStep.dovetail}.contains(s),
+      };
     });
     return Card(
       child: Padding(

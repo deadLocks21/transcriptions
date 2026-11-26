@@ -41,6 +41,7 @@ String statusLabel(CallStatus s) => switch (s) {
     };
 
 String stepLabel(CallStep s) => switch (s) {
+      CallStep.download => 'Récupération depuis Dovetail',
       CallStep.probe => 'Analyse du fichier',
       CallStep.kdrive => 'Archivage kDrive',
       CallStep.transcribe => 'Transcription audio',
@@ -59,6 +60,7 @@ String sourceLabel(SourceHint s) => switch (s) {
 String pipelineLabel(Pipeline? p) => switch (p) {
       Pipeline.meet => 'Diarisation vidéo Meet',
       Pipeline.standard => 'Transcription Dovetail',
+      Pipeline.import => 'Importé depuis Dovetail',
       null => '—',
     };
 

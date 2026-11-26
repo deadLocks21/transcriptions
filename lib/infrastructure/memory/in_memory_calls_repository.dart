@@ -95,6 +95,46 @@ class InMemoryCallsRepository implements CallsRepository {
   }
 
   @override
+  Future<Call> importFromDovetail(String url, {List<String> participants = const []}) async {
+    final dataId = RegExp(r'/(?:data|notes)/([A-Za-z0-9]{10,40})(?:[/?#]|$)').firstMatch(url.trim())?.group(1) ??
+        (RegExp(r'^[A-Za-z0-9]{10,40}$').hasMatch(url.trim()) ? url.trim() : null);
+    if (dataId == null) {
+      throw const ApiException('invalid_request', message: 'lien Dovetail attendu (…/data/<id>)', status: 400);
+    }
+    final dovetailUrl = 'https://dovetail.com/data/$dataId';
+    if (_calls.values.any((c) => c.dovetailUrl == dovetailUrl)) {
+      throw const ApiException('already_imported', status: 409);
+    }
+    const skipped = StepState(status: StepStatus.skipped, note: 'déjà dans Dovetail');
+    final id = 'mem-${++_seq}';
+    return _calls[id] = _build(
+      id: id,
+      title: 'Import Dovetail $dataId',
+      filename: '$dataId.mp4',
+      contentType: 'video/mp4',
+      size: 48 * 1024 * 1024,
+      kind: MediaKind.video,
+      source: SourceHint.other,
+      participants: cleanParticipants(participants),
+      status: CallStatus.done,
+      createdAt: DateTime.now(),
+      pipeline: Pipeline.import,
+      duration: 1260,
+      steps: const {
+        CallStep.download: StepState(status: StepStatus.done, note: '48 Mo récupérés depuis Dovetail'),
+        CallStep.probe: StepState(status: StepStatus.done, note: 'déjà transcrit par Dovetail'),
+        CallStep.kdrive: StepState(status: StepStatus.done),
+        CallStep.transcribe: skipped,
+        CallStep.visual: skipped,
+        CallStep.fusion: skipped,
+        CallStep.dovetail: skipped,
+        CallStep.sidecars: StepState(status: StepStatus.done, note: 'transcription.md (export Dovetail)'),
+      },
+      dovetailUrl: dovetailUrl,
+    );
+  }
+
+  @override
   Future<Call> updateParticipants(String id, List<String> participants) async {
     final call = await get(id);
     return _calls[id] = call.copyWith(participants: cleanParticipants(participants), updatedAt: DateTime.now());
