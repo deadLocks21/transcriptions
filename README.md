@@ -8,7 +8,7 @@ traitement (kDrive, Dovetail, diarisation vidéo Meet) et valider une diarisatio
 ```bash
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs   # codegen Riverpod
-flutter run -d macos --dart-define=API_BASE_URL=http://localhost:3000 --dart-define=API_TOKEN=…
+flutter run -d macos --dart-define=API_BASE_URL=http://localhost:3001 --dart-define=API_TOKEN=…
 ```
 
 Sans `--dart-define`, l'app s'ouvre sur les **Réglages** (URL de l'API + jeton). `memory` comme
