@@ -34,12 +34,14 @@ List<String> cleanParticipants(Iterable<String> names) {
   return out;
 }
 
-/// Vrai si chaque mot de [query] figure dans le titre, un participant ou le
-/// nom de fichier (« camille ines » → les points où Camille ET Inès étaient).
-bool callMatches(Call call, String query) {
+/// Vrai si chaque mot de [query] figure dans le titre, un participant, le nom
+/// de fichier ou l'un des [folderNames] (« camille ines » → les points où
+/// Camille ET Inès étaient).
+bool callMatches(Call call, String query, {Iterable<String> folderNames = const []}) {
   final words = searchKey(query).split(' ').where((w) => w.isNotEmpty);
   if (words.isEmpty) return true;
-  final haystack = searchKey([call.title, ...call.participants, call.originalFilename].join(' \u0000 '));
+  final haystack =
+      searchKey([call.title, ...call.participants, call.originalFilename, ...folderNames].join(' \u0000 '));
   return words.every(haystack.contains);
 }
 

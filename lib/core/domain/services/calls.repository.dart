@@ -24,6 +24,9 @@ abstract interface class CallsRepository {
 
   /// Participants saisis après coup (local, pour la recherche ; modifiables à tout moment).
   Future<Call> updateParticipants(String id, List<String> participants);
+
+  /// Remplace les dossiers de rangement de l'appel (à tout moment, même en traitement).
+  Future<Call> updateFolders(String id, List<String> folderIds);
   Future<DiarizationReport> previewReview(String id, ReviewDecision decision);
   Future<Call> submitReview(String id, ReviewDecision decision);
   Future<void> delete(String id);

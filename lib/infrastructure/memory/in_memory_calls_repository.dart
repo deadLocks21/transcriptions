@@ -7,6 +7,7 @@ import 'package:transcriptions/core/domain/model/media_file.dart';
 import 'package:transcriptions/core/domain/model/server_info.dart';
 import 'package:transcriptions/core/domain/model/upload.dart';
 import 'package:transcriptions/core/domain/services/calls.repository.dart';
+import 'package:transcriptions/infrastructure/memory/in_memory_folders_repository.dart';
 
 /// Doublure en mémoire : mode démo sans serveur (`memory`) et tests.
 class InMemoryCallsRepository implements CallsRepository {
@@ -63,6 +64,7 @@ class InMemoryCallsRepository implements CallsRepository {
       kind: current.mediaKind,
       source: current.sourceHint,
       participants: current.participants,
+      folderIds: current.folderIds,
       status: CallStatus.processing,
       createdAt: current.createdAt,
       pipeline: meet ? Pipeline.meet : Pipeline.standard,
@@ -138,6 +140,12 @@ class InMemoryCallsRepository implements CallsRepository {
   Future<Call> updateParticipants(String id, List<String> participants) async {
     final call = await get(id);
     return _calls[id] = call.copyWith(participants: cleanParticipants(participants), updatedAt: DateTime.now());
+  }
+
+  @override
+  Future<Call> updateFolders(String id, List<String> folderIds) async {
+    final call = await get(id);
+    return _calls[id] = call.copyWith(folderIds: folderIds.toSet().toList(), updatedAt: DateTime.now());
   }
 
   @override
@@ -223,6 +231,7 @@ class InMemoryCallsRepository implements CallsRepository {
       kind: c.mediaKind,
       source: c.sourceHint,
       participants: c.participants,
+      folderIds: c.folderIds,
       status: CallStatus.done,
       createdAt: c.createdAt,
       pipeline: meet ? Pipeline.meet : Pipeline.standard,
@@ -253,6 +262,7 @@ class InMemoryCallsRepository implements CallsRepository {
     required MediaKind kind,
     required SourceHint source,
     required List<String> participants,
+    List<String> folderIds = const [],
     required CallStatus status,
     required DateTime createdAt,
     Pipeline? pipeline,
@@ -272,6 +282,7 @@ class InMemoryCallsRepository implements CallsRepository {
         mediaKind: kind,
         sourceHint: source,
         participants: participants,
+        folderIds: folderIds,
         recordedAt: createdAt,
         status: status,
         currentStep: currentStep,
@@ -383,6 +394,7 @@ class InMemoryCallsRepository implements CallsRepository {
       kind: MediaKind.video,
       source: SourceHint.auto,
       participants: const ['Camille Martin'],
+      folderIds: const [InMemoryFoldersRepository.demoInterviews],
       status: CallStatus.done,
       createdAt: now.subtract(const Duration(days: 1, hours: 2)),
     );

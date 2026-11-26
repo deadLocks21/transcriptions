@@ -90,6 +90,11 @@ class DioCallsRepository implements CallsRepository {
       );
 
   @override
+  Future<Call> updateFolders(String id, List<String> folderIds) => _guard(
+        () async => callFromJson(_json(await _dio.patch<dynamic>('/calls/$id', data: {'folder_ids': folderIds}))),
+      );
+
+  @override
   Future<DiarizationReport> previewReview(String id, ReviewDecision decision) => _guard(() async {
         final res = await _dio.post<dynamic>('/calls/$id/review/preview', data: reviewToJson(decision));
         return diarizationFromJson(_json(res));

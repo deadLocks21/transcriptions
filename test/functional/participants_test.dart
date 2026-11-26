@@ -51,7 +51,7 @@ Future<void> _openParticipantsFromList(WidgetTester tester, String title) async 
 }
 
 Future<void> _search(WidgetTester tester, String query) async {
-  await tester.enterText(find.widgetWithText(TextField, 'Rechercher un titre ou un participant'), query);
+  await tester.enterText(find.widgetWithText(TextField, 'Rechercher un titre, un participant, un dossier'), query);
   await tester.pump();
 }
 

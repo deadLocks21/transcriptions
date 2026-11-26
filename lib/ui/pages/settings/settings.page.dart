@@ -6,6 +6,7 @@ import 'package:transcriptions/core/domain/model/server_info.dart';
 import 'package:transcriptions/infrastructure/api/dio_calls_repository.dart';
 import 'package:transcriptions/infrastructure/http/auth_interceptor.dart';
 import 'package:transcriptions/infrastructure/providers/settings_providers.dart';
+import 'package:transcriptions/ui/pages/settings/folders_section.widget.dart';
 import 'package:transcriptions/ui/router/app_router.dart';
 import 'package:transcriptions/ui/theme/app_theme.dart';
 import 'package:transcriptions/ui/utils/format.dart';
@@ -145,6 +146,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   ),
                 ],
               ),
+              // Connexion enregistrée requise : les dossiers vivent sur le serveur.
+              if (settings.value?.isConfigured ?? false) ...[
+                const Divider(height: 48),
+                const FoldersSection(),
+              ],
             ],
           ),
         ),

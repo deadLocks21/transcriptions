@@ -1,0 +1,186 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:transcriptions/core/domain/model/server_info.dart';
+import 'package:transcriptions/infrastructure/memory/in_memory_calls_repository.dart';
+import 'package:transcriptions/infrastructure/memory/in_memory_folders_repository.dart';
+import 'package:transcriptions/infrastructure/providers/repository_providers.dart';
+import 'package:transcriptions/infrastructure/providers/settings_providers.dart';
+import 'package:transcriptions/infrastructure/settings/shared_prefs_settings_repository.dart';
+import 'package:transcriptions/main.dart';
+
+const _camille = 'Entretien Camille — retour de voyage';
+const _discovery = 'Discovery agence locale';
+const _dupont = 'Appel client Dupont';
+
+Future<ProviderContainer> _pump(
+  WidgetTester tester,
+  InMemoryCallsRepository calls,
+  InMemoryFoldersRepository folders,
+) async {
+  await initializeDateFormatting('fr');
+  final container = ProviderContainer(
+    overrides: [
+      settingsRepositoryProvider.overrideWithValue(
+        InMemorySettingsRepository(const ApiSettings(baseUrl: 'memory', token: '')),
+      ),
+      callsRepositoryProvider.overrideWithValue(calls),
+      foldersRepositoryProvider.overrideWithValue(folders),
+    ],
+  );
+  await container.read(apiSettingsControllerProvider.future);
+  await tester.binding.setSurfaceSize(const Size(1200, 1600));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const TranscriptionsApp()));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 100));
+  return container;
+}
+
+Future<void> _teardown(WidgetTester tester, ProviderContainer container) async {
+  await tester.pumpWidget(const SizedBox());
+  container.dispose();
+  await tester.pump();
+}
+
+Future<void> _settle(WidgetTester tester) => tester.pumpAndSettle(const Duration(milliseconds: 100));
+
+Finder get _dialogField => find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField));
+
+Finder _tile(String title) => find.ancestor(of: find.text(title), matching: find.byType(ListTile)).first;
+
+Future<void> _folderAction(WidgetTester tester, String folder, String action) async {
+  await tester.tap(find.byTooltip('Actions sur $folder'));
+  await _settle(tester);
+  await tester.tap(find.text(action));
+  await _settle(tester);
+}
+
+Future<void> _typeAndSubmit(WidgetTester tester, String name, String button) async {
+  await tester.enterText(_dialogField, name);
+  await tester.pump();
+  await tester.tap(find.widgetWithText(FilledButton, button));
+  await _settle(tester);
+}
+
+void main() {
+  testWidgets('réglages : créer, imbriquer, renommer, déplacer, supprimer', (tester) async {
+    final folders = InMemoryFoldersRepository(seed: false);
+    final container = await _pump(tester, InMemoryCallsRepository(), folders);
+    await tester.tap(find.byTooltip('Réglages'));
+    await _settle(tester);
+    expect(find.text('Aucun dossier pour l’instant.'), findsOneWidget);
+
+    await tester.tap(find.text('Nouveau dossier'));
+    await _settle(tester);
+    await _typeAndSubmit(tester, '  Clients  ', 'Créer');
+    expect(find.text('Clients'), findsOneWidget);
+
+    await _folderAction(tester, 'Clients', 'Nouveau sous-dossier…');
+    expect(find.text('Dans « Clients »'), findsOneWidget);
+    await _typeAndSubmit(tester, 'Acme', 'Créer');
+
+    // Homonyme entre frères : refusé, le dialogue reste ouvert avec l'erreur.
+    await _folderAction(tester, 'Clients', 'Nouveau sous-dossier…');
+    await _typeAndSubmit(tester, 'ACME', 'Créer');
+    expect(find.text('Un dossier porte déjà ce nom à cet endroit.'), findsOneWidget);
+    await tester.tap(find.text('Annuler'));
+    await _settle(tester);
+
+    await _folderAction(tester, 'Acme', 'Renommer…');
+    await _typeAndSubmit(tester, 'Acme SA', 'Renommer');
+    expect(find.text('Acme SA'), findsOneWidget);
+    expect((await folders.list()).map((f) => f.name), containsAll(['Clients', 'Acme SA']));
+
+    // Déplacer « Clients » : ses propres descendants ne sont pas proposés.
+    await _folderAction(tester, 'Clients', 'Déplacer…');
+    final dialog = find.byType(AlertDialog);
+    expect(find.descendant(of: dialog, matching: find.text('Acme SA')), findsNothing);
+    await tester.tap(find.text('Annuler'));
+    await _settle(tester);
+
+    await _folderAction(tester, 'Acme SA', 'Déplacer…');
+    await tester.tap(find.text('Racine'));
+    await _settle(tester);
+    expect((await folders.list()).every((f) => f.parentId == null), isTrue);
+
+    await _folderAction(tester, 'Clients', 'Supprimer…');
+    expect(find.text('Supprimer « Clients » ?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
+    await _settle(tester);
+    expect(find.text('Clients'), findsNothing);
+    expect(find.text('Acme SA'), findsOneWidget);
+    await _teardown(tester, container);
+  });
+
+  testWidgets('ranger un appel dans plusieurs dossiers puis filtrer et rechercher', (tester) async {
+    final calls = InMemoryCallsRepository();
+    final container = await _pump(tester, calls, InMemoryFoldersRepository());
+
+    // Démo : l'entretien Camille est déjà dans Clients / Entretiens utilisateurs.
+    expect(find.text('Clients / Entretiens utilisateurs'), findsOneWidget);
+
+    await tester.tap(find.descendant(of: _tile(_dupont), matching: find.byTooltip('Actions')));
+    await _settle(tester);
+    await tester.tap(find.text('Dossiers…'));
+    await _settle(tester);
+    expect(find.text('Ranger dans des dossiers'), findsOneWidget);
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Clients'));
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Équipe'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Enregistrer'));
+    await _settle(tester);
+    expect(find.text('Rangement enregistré'), findsOneWidget);
+    expect(find.text('Clients · Équipe'), findsOneWidget);
+    expect((await calls.get('demo-audio')).folderIds.toSet(), {
+      InMemoryFoldersRepository.demoClients,
+      InMemoryFoldersRepository.demoTeam,
+    });
+
+    // Filtre « Clients » : sous-dossiers compris.
+    await tester.tap(find.byTooltip('Filtrer par dossier'));
+    await _settle(tester);
+    await tester.tap(find.text('Clients').last);
+    await _settle(tester);
+    expect(find.text(_camille), findsOneWidget);
+    expect(find.text(_dupont), findsOneWidget);
+    expect(find.text(_discovery), findsNothing);
+
+    await tester.tap(find.byTooltip('Filtrer par dossier'));
+    await _settle(tester);
+    await tester.tap(find.text('Non rangés'));
+    await _settle(tester);
+    expect(find.text(_discovery), findsOneWidget);
+    expect(find.text(_camille), findsNothing);
+
+    await tester.tap(find.byTooltip('Retirer le filtre'));
+    await _settle(tester);
+    expect(find.text(_camille), findsOneWidget);
+
+    // La recherche libre trouve aussi par nom de dossier.
+    await tester.enterText(find.widgetWithText(TextField, 'Rechercher un titre, un participant, un dossier'), 'equipe');
+    await tester.pump();
+    expect(find.text(_dupont), findsOneWidget);
+    expect(find.text(_camille), findsNothing);
+    await _teardown(tester, container);
+  });
+
+  testWidgets('détail : dossiers affichés et modifiables', (tester) async {
+    final container = await _pump(tester, InMemoryCallsRepository(), InMemoryFoldersRepository());
+    await tester.tap(find.text(_camille));
+    await _settle(tester);
+    expect(find.text('Clients / Entretiens utilisateurs'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Dossiers'));
+    await _settle(tester);
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Entretiens utilisateurs'));
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Équipe'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Enregistrer'));
+    await _settle(tester);
+    expect(find.text('Équipe'), findsOneWidget);
+    expect(find.text('Clients / Entretiens utilisateurs'), findsNothing);
+    await _teardown(tester, container);
+  });
+}

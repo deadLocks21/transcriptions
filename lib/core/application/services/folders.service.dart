@@ -1,0 +1,94 @@
+import 'package:transcriptions/core/application/services/participants.service.dart';
+import 'package:transcriptions/core/domain/model/call.dart';
+import 'package:transcriptions/core/domain/model/folder.dart';
+
+/// Nom affiché : espaces compactés (même règle que le serveur).
+String cleanFolderName(String raw) => raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+/// Clé d'unicité entre frères : sans casse ni accents.
+String folderKey(String name) => searchKey(cleanFolderName(name));
+
+/// Arborescence reconstruite depuis la liste à plat renvoyée par l'API.
+/// Un dossier dont le parent est inconnu est traité comme une racine.
+class FolderTree {
+  final Map<String, Folder> byId;
+  final Map<String?, List<Folder>> _children = {};
+
+  FolderTree(Iterable<Folder> folders) : byId = {for (final f in folders) f.id: f} {
+    for (final f in byId.values) {
+      final parent = byId.containsKey(f.parentId) ? f.parentId : null;
+      _children.putIfAbsent(parent, () => []).add(f);
+    }
+    for (final list in _children.values) {
+      list.sort((a, b) => searchKey(a.name).compareTo(searchKey(b.name)));
+    }
+  }
+
+  bool get isEmpty => byId.isEmpty;
+
+  List<Folder> get roots => children(null);
+
+  List<Folder> children(String? id) => _children[id] ?? const [];
+
+  /// [id] et tous ses descendants.
+  Set<String> selfAndDescendants(String id) {
+    final out = <String>{};
+    void walk(String cur) {
+      if (!out.add(cur)) return;
+      for (final c in children(cur)) {
+        walk(c.id);
+      }
+    }
+
+    walk(id);
+    return out;
+  }
+
+  /// Chemin depuis la racine jusqu'à [id] inclus.
+  List<Folder> path(String id) {
+    final out = <Folder>[];
+    final seen = <String>{};
+    for (Folder? cur = byId[id]; cur != null && seen.add(cur.id); cur = byId[cur.parentId]) {
+      out.insert(0, cur);
+    }
+    return out;
+  }
+
+  /// « Clients / Acme / Kick-off ».
+  String pathLabel(String id) => path(id).map((f) => f.name).join(' / ');
+
+  /// Parcours en profondeur (ordre d'affichage) avec la profondeur de chaque dossier ;
+  /// [excludeSubtreeOf] retire un dossier et ses descendants (cibles de déplacement).
+  List<(Folder, int)> flatten({String? excludeSubtreeOf}) {
+    final out = <(Folder, int)>[];
+    void walk(String? parent, int depth) {
+      for (final f in children(parent)) {
+        if (f.id == excludeSubtreeOf) continue;
+        out.add((f, depth));
+        walk(f.id, depth + 1);
+      }
+    }
+
+    walk(null, 0);
+    return out;
+  }
+
+  /// Dossiers connus parmi [ids] (ceux supprimés entre-temps sont ignorés), par chemin.
+  List<Folder> resolve(Iterable<String> ids) {
+    final list = ids.toSet().map((id) => byId[id]).whereType<Folder>().toList();
+    list.sort((a, b) => searchKey(pathLabel(a.id)).compareTo(searchKey(pathLabel(b.id))));
+    return list;
+  }
+
+  /// L'appel est rangé dans [folderId] ou l'un de ses sous-dossiers.
+  bool contains(String folderId, Call call) {
+    final ids = selfAndDescendants(folderId);
+    return call.folderIds.any(ids.contains);
+  }
+
+  /// Nombre d'appels rangés dans [folderId] ou ses sous-dossiers (chacun compté une fois).
+  int callCount(String folderId, Iterable<Call> calls) => calls.where((c) => contains(folderId, c)).length;
+
+  /// Noms des dossiers de l'appel (pour la recherche libre).
+  List<String> namesOf(Call call) => resolve(call.folderIds).map((f) => f.name).toList();
+}

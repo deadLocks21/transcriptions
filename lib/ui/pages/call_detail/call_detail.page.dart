@@ -4,10 +4,12 @@ import 'package:go_router/go_router.dart';
 import 'package:transcriptions/core/domain/model/call.dart';
 import 'package:transcriptions/core/domain/model/diarization.dart';
 import 'package:transcriptions/infrastructure/providers/calls_providers.dart';
+import 'package:transcriptions/infrastructure/providers/folders_providers.dart';
 import 'package:transcriptions/infrastructure/providers/repository_providers.dart';
 import 'package:transcriptions/ui/pages/call_detail/review_panel.widget.dart';
 import 'package:transcriptions/ui/theme/app_theme.dart';
 import 'package:transcriptions/ui/utils/format.dart';
+import 'package:transcriptions/ui/widgets/folder_dialogs.widget.dart';
 import 'package:transcriptions/ui/widgets/participants_dialog.widget.dart';
 import 'package:transcriptions/ui/widgets/rename_call_dialog.widget.dart';
 import 'package:transcriptions/ui/widgets/severity_icon.widget.dart';
@@ -46,6 +48,12 @@ class CallDetailPage extends ConsumerWidget {
       appBar: AppBar(
         title: Text(detail.value?.title ?? 'Appel', overflow: TextOverflow.ellipsis),
         actions: [
+          if (detail.value case final call?)
+            IconButton(
+              tooltip: 'Dossiers',
+              onPressed: () => showCallFoldersDialog(context, call),
+              icon: const Icon(Icons.folder_outlined),
+            ),
           if (detail.value case final call?)
             IconButton(
               tooltip: 'Participants',
@@ -98,13 +106,15 @@ class CallDetailPage extends ConsumerWidget {
   }
 }
 
-class _HeaderCard extends StatelessWidget {
+class _HeaderCard extends ConsumerWidget {
   final Call call;
 
   const _HeaderCard({required this.call});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tree = ref.watch(folderTreeProvider).value;
+    final folders = tree == null ? const <String>[] : tree.resolve(call.folderIds).map((f) => tree.pathLabel(f.id));
     final muted = context.appColors.muted;
     final text = Theme.of(context).textTheme;
     final facts = <(IconData, String)>[
@@ -113,6 +123,7 @@ class _HeaderCard extends StatelessWidget {
       (call.mediaKind == MediaKind.video ? Icons.videocam_outlined : Icons.mic_none, formatBytes(call.sizeBytes)),
       (Icons.route_outlined, pipelineLabel(call.pipeline)),
       if (call.participants.isNotEmpty) (Icons.people_outline, call.participants.join(', ')),
+      if (folders.isNotEmpty) (Icons.folder_outlined, folders.join(' · ')),
     ];
     return Card(
       child: Padding(
@@ -157,11 +168,11 @@ class _HeaderCard extends StatelessWidget {
                   if (call.kdriveUrl != null)
                     OutlinedButton.icon(
                       onPressed: () => launchUrl(Uri.parse(call.kdriveUrl!)),
-                      icon: const Icon(Icons.folder_outlined, size: 18),
+                      icon: const Icon(Icons.cloud_outlined, size: 18),
                       label: const Text('Dossier kDrive'),
                     )
                   else if (call.kdriveFolderPath != null)
-                    Chip(avatar: const Icon(Icons.folder_outlined, size: 18), label: Text(call.kdriveFolderPath!)),
+                    Chip(avatar: const Icon(Icons.cloud_outlined, size: 18), label: Text(call.kdriveFolderPath!)),
                 ],
               ),
             ],

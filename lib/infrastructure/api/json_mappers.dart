@@ -1,5 +1,6 @@
 import 'package:transcriptions/core/domain/model/call.dart';
 import 'package:transcriptions/core/domain/model/diarization.dart';
+import 'package:transcriptions/core/domain/model/folder.dart';
 import 'package:transcriptions/core/domain/model/server_info.dart';
 
 /// Conversion JSON (snake_case de l'API) ↔ modèles du domaine, écrite à la main.
@@ -49,6 +50,7 @@ Call callFromJson(Map<String, dynamic> j) {
     mediaKind: _enumByName(MediaKind.values, j['media_kind'] as String?, MediaKind.audio),
     sourceHint: _enumByName(SourceHint.values, j['source_hint'] as String?, SourceHint.auto),
     participants: _list(j['participants']).whereType<String>().toList(),
+    folderIds: _list(j['folder_ids']).whereType<String>().toList(),
     recordedAt: _date(j['recorded_at']),
     status: _enumByName(CallStatus.values, j['status'] as String?, CallStatus.queued),
     currentStep: _enumOrNull(CallStep.values, j['current_step'] as String?),
@@ -130,3 +132,6 @@ ServerInfo serverInfoFromJson(Map<String, dynamic> j) => ServerInfo(
       maxUploadBytes: (j['max_upload_bytes'] as num?)?.toInt() ?? 0,
       visionModel: j['vision_model'] as String? ?? '',
     );
+
+Folder folderFromJson(Map<String, dynamic> j) =>
+    Folder(id: j['id'] as String, name: j['name'] as String? ?? '', parentId: j['parent_id'] as String?);

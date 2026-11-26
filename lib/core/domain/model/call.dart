@@ -38,6 +38,9 @@ class Call {
   final MediaKind mediaKind;
   final SourceHint sourceHint;
   final List<String> participants;
+
+  /// Dossiers de rangement (locaux, sans équivalent kDrive) ; un appel peut être dans plusieurs.
+  final List<String> folderIds;
   final DateTime? recordedAt;
   final CallStatus status;
   final CallStep? currentStep;
@@ -64,6 +67,7 @@ class Call {
     required this.mediaKind,
     required this.sourceHint,
     required this.participants,
+    this.folderIds = const [],
     required this.recordedAt,
     required this.status,
     required this.currentStep,
@@ -92,7 +96,15 @@ class Call {
   /// pour nommer le dossier kDrive et la donnée Dovetail.
   bool get canRename => status != CallStatus.queued && status != CallStatus.processing;
 
-  Call copyWith({String? title, List<String>? participants, CallStatus? status, DiarizationReport? diarization, DateTime? updatedAt}) => Call(
+  Call copyWith({
+    String? title,
+    List<String>? participants,
+    List<String>? folderIds,
+    CallStatus? status,
+    DiarizationReport? diarization,
+    DateTime? updatedAt,
+  }) =>
+      Call(
         id: id,
         title: title ?? this.title,
         originalFilename: originalFilename,
@@ -101,6 +113,7 @@ class Call {
         mediaKind: mediaKind,
         sourceHint: sourceHint,
         participants: participants ?? this.participants,
+        folderIds: folderIds ?? this.folderIds,
         recordedAt: recordedAt,
         status: status ?? this.status,
         currentStep: currentStep,

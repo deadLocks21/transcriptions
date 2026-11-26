@@ -95,3 +95,50 @@ final class CallsRepositoryProvider
 }
 
 String _$callsRepositoryHash() => r'5d479c8d36874d0a7491af728773d2f606ec57b5';
+
+@ProviderFor(foldersRepository)
+final foldersRepositoryProvider = FoldersRepositoryProvider._();
+
+final class FoldersRepositoryProvider
+    extends
+        $FunctionalProvider<
+          FoldersRepository,
+          FoldersRepository,
+          FoldersRepository
+        >
+    with $Provider<FoldersRepository> {
+  FoldersRepositoryProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'foldersRepositoryProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$foldersRepositoryHash();
+
+  @$internal
+  @override
+  $ProviderElement<FoldersRepository> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  FoldersRepository create(Ref ref) {
+    return foldersRepository(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(FoldersRepository value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<FoldersRepository>(value),
+    );
+  }
+}
+
+String _$foldersRepositoryHash() => r'219a82a874cec45545688703f95aacb66375f101';
