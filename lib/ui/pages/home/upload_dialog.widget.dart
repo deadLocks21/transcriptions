@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:transcriptions/core/application/services/participants.service.dart';
 import 'package:transcriptions/core/domain/model/call.dart';
 import 'package:transcriptions/core/domain/model/media_file.dart';
+import 'package:transcriptions/core/domain/model/server_info.dart';
 import 'package:transcriptions/core/domain/model/upload.dart';
 import 'package:transcriptions/infrastructure/providers/calls_providers.dart';
 import 'package:transcriptions/ui/theme/app_theme.dart';
@@ -45,7 +46,20 @@ class _UploadDialogState extends ConsumerState<UploadDialog> {
     super.dispose();
   }
 
+  /// Projet retenu : choix explicite, sinon projet par défaut du serveur,
+  /// sinon le premier projet de la liste. Toujours celui affiché dans la liste
+  /// déroulante — envoyé même si l'utilisateur n'y a pas touché.
+  String? _effectiveProjectId() {
+    final list = ref.read(dovetailProjectsProvider).value ?? const <DovetailProject>[];
+    if (list.isEmpty) return _projectId;
+    bool known(String? id) => id != null && list.any((p) => p.id == id);
+    if (known(_projectId)) return _projectId;
+    final fallback = ref.read(serverInfoProvider).value?.defaultProjectId;
+    return known(fallback) ? fallback : list.first.id;
+  }
+
   void _submit() {
+    final projectId = _effectiveProjectId();
     final participants = parseParticipants(_participants.text);
     Navigator.of(context).pop([
       for (final f in widget.files)
@@ -54,7 +68,7 @@ class _UploadDialogState extends ConsumerState<UploadDialog> {
           title: _single ? _title.text : null,
           source: _source,
           participants: participants,
-          dovetailProjectId: _projectId,
+          dovetailProjectId: projectId,
         ),
     ]);
   }
@@ -133,8 +147,7 @@ class _UploadDialogState extends ConsumerState<UploadDialog> {
               ],
               projects.when(
                 data: (list) {
-                  final fallback = info?.defaultProjectId;
-                  final value = _projectId ?? (list.any((p) => p.id == fallback) ? fallback : null);
+                  final value = _effectiveProjectId();
                   return DropdownButtonFormField<String>(
                     initialValue: value,
                     isExpanded: true,
