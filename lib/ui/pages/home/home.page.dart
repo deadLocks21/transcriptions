@@ -12,6 +12,7 @@ import 'package:transcriptions/infrastructure/providers/folders_providers.dart';
 import 'package:transcriptions/infrastructure/providers/uploads_providers.dart';
 import 'package:transcriptions/ui/pages/home/dovetail_import_dialog.widget.dart';
 import 'package:transcriptions/ui/pages/home/upload_dialog.widget.dart';
+import 'package:transcriptions/ui/pages/home/watch_banner.widget.dart';
 import 'package:transcriptions/ui/router/app_router.dart';
 import 'package:transcriptions/ui/theme/app_theme.dart';
 import 'package:transcriptions/ui/utils/format.dart';
@@ -87,6 +88,7 @@ class HomePage extends ConsumerWidget {
                     label: const Text('Importer depuis Dovetail'),
                   ),
                 ),
+                const WatchBanner(),
                 for (final task in uploads) ...[const SizedBox(height: 12), _UploadTile(task: task)],
                 const SizedBox(height: 24),
                 _CallsSection(calls: calls, onRetry: () => ref.invalidate(callsProvider)),
