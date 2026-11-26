@@ -132,4 +132,15 @@ void main() {
       },
     );
   });
+
+  test('compareByDateDesc : date d’enregistrement, sinon de création, la plus récente d’abord', () {
+    Call at(String id, {String? recorded, required String created}) =>
+        callFromJson({'id': id, 'recorded_at': recorded, 'created_at': created});
+    final calls = [
+      at('ancien', recorded: '2026-10-02T18:30:00Z', created: '2026-11-26T10:00:00Z'),
+      at('sans-date', created: '2026-11-20T10:00:00Z'),
+      at('recent', recorded: '2026-11-25T20:20:00Z', created: '2026-11-25T22:00:00Z'),
+    ]..sort(compareByDateDesc);
+    expect(calls.map((c) => c.id), ['recent', 'sans-date', 'ancien']);
+  });
 }

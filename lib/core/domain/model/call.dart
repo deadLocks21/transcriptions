@@ -93,6 +93,7 @@ class Call {
   bool get isActive =>
       status == CallStatus.queued || status == CallStatus.processing || status == CallStatus.awaitingUpload;
 
+  /// Date affichée et ordre de la liste : enregistrement, sinon création.
   DateTime get date => recordedAt ?? createdAt;
 
   StepState stepState(CallStep step) => steps[step] ?? const StepState(status: StepStatus.pending);
@@ -142,4 +143,10 @@ class Call {
 
   @override
   int get hashCode => Object.hash(id, updatedAt);
+}
+
+/// Du plus récent au plus ancien d'après [Call.date] ; à date égale, le dernier créé d'abord.
+int compareByDateDesc(Call a, Call b) {
+  final byDate = b.date.compareTo(a.date);
+  return byDate != 0 ? byDate : b.createdAt.compareTo(a.createdAt);
 }

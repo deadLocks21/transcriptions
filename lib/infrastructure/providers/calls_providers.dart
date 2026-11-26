@@ -34,7 +34,7 @@ void _refreshIn(Ref ref, Duration delay) {
   ref.onDispose(timer.cancel);
 }
 
-/// Liste des appels, rafraîchie toutes les 2 s tant qu'un appel est en cours
+/// Liste des appels, du plus récent au plus ancien (date d'enregistrement), rafraîchie toutes les 2 s tant qu'un appel est en cours
 /// (un envoi en cours compte : l'appel est déjà déclaré, `awaitingUpload`).
 ///
 /// Ne surveille PAS la file d'uploads : c'est elle qui invalide cette liste à
@@ -44,7 +44,7 @@ void _refreshIn(Ref ref, Duration delay) {
 Future<List<Call>> calls(Ref ref) async {
   final list = await ref.watch(callsRepositoryProvider).list();
   _refreshIn(ref, list.any((c) => c.isActive) ? const Duration(seconds: 2) : const Duration(seconds: 20));
-  return list;
+  return [...list]..sort(compareByDateDesc);
 }
 
 /// Détail d'un appel : suivi rapproché pendant le traitement et l'écriture de

@@ -23,7 +23,7 @@ class InMemoryCallsRepository implements CallsRepository {
 
   @override
   Future<List<Call>> list() async =>
-      _calls.values.map(_withTranscript).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      _calls.values.map(_withTranscript).toList()..sort(compareByDateDesc);
 
   @override
   Future<Call> get(String id) async =>
