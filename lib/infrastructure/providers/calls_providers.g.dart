@@ -43,7 +43,7 @@ final class CallsProvider
     : super(
         from: null,
         argument: null,
-        retry: null,
+        retry: retryUntilServerBack,
         name: r'callsProvider',
         isAutoDispose: true,
         dependencies: null,
@@ -64,7 +64,7 @@ final class CallsProvider
   }
 }
 
-String _$callsHash() => r'f7ff021430bb9ec378326dc229df818b97790fed';
+String _$callsHash() => r'41e8dbe0adc185dcb161db0fc23f086034eaf94f';
 
 @ProviderFor(callDetail)
 final callDetailProvider = CallDetailFamily._();
@@ -76,7 +76,7 @@ final class CallDetailProvider
     required CallDetailFamily super.from,
     required String super.argument,
   }) : super(
-         retry: null,
+         retry: retryUntilServerBack,
          name: r'callDetailProvider',
          isAutoDispose: true,
          dependencies: null,
@@ -115,13 +115,13 @@ final class CallDetailProvider
   }
 }
 
-String _$callDetailHash() => r'27d0e307ede5f853742f62edb20d7c495ffd722c';
+String _$callDetailHash() => r'97a8aa8d6e0c72192490a225af6882e45ce98417';
 
 final class CallDetailFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<Call>, String> {
   CallDetailFamily._()
     : super(
-        retry: null,
+        retry: retryUntilServerBack,
         name: r'callDetailProvider',
         dependencies: null,
         $allTransitiveDependencies: null,
