@@ -2,6 +2,7 @@ import 'package:transcriptions/core/domain/model/call.dart';
 import 'package:transcriptions/core/domain/model/diarization.dart';
 import 'package:transcriptions/core/domain/model/folder.dart';
 import 'package:transcriptions/core/domain/model/server_info.dart';
+import 'package:transcriptions/core/domain/model/transcript.dart';
 
 /// Conversion JSON (snake_case de l'API) ↔ modèles du domaine, écrite à la main.
 
@@ -65,8 +66,52 @@ Call callFromJson(Map<String, dynamic> j) {
     createdAt: _date(j['created_at']) ?? DateTime.now(),
     updatedAt: _date(j['updated_at']) ?? DateTime.now(),
     diarization: j['diarization'] is Map ? diarizationFromJson(_map(j['diarization'])) : null,
+    transcript: transcriptSummaryFromJson(_map(j['transcript'])),
   );
 }
+
+TranscriptSummary transcriptSummaryFromJson(Map<String, dynamic> j) => TranscriptSummary(
+      status: _enumByName(TranscriptStatus.values, j['status'] as String?, TranscriptStatus.none),
+      lines: (j['lines'] as num?)?.toInt() ?? 0,
+      editedAt: _date(j['edited_at']),
+      kdrive: _enumOrNull(KdriveSync.values, j['kdrive'] as String?),
+    );
+
+CallTranscript transcriptFromJson(Map<String, dynamic> j) {
+  final kdrive = _map(j['kdrive']);
+  return CallTranscript(
+    source: _enumByName(TranscriptSource.values, j['source'] as String?, TranscriptSource.dovetail),
+    editedAt: _date(j['edited_at']),
+    speakers: _list(j['speakers']).map((s) => _map(s)['label']).whereType<String>().toList(),
+    speakerNames: _map(j['speaker_names']).map((k, v) => MapEntry(k, v.toString())),
+    lines: _list(j['lines']).map((raw) {
+      final l = _map(raw);
+      return TranscriptLine(
+        id: (l['id'] as num?)?.toInt() ?? 0,
+        speaker: l['speaker'] as String? ?? '?',
+        start: _double(l['start']) ?? 0,
+        text: l['text'] as String? ?? '',
+        edited: l['edited'] == true,
+      );
+    }).toList(),
+    kdrive: _enumByName(KdriveSync.values, kdrive['status'] as String?, KdriveSync.pending),
+    kdriveError: kdrive['error'] as String?,
+  );
+}
+
+Map<String, dynamic> transcriptEditToJson(TranscriptEdit e) => {
+      if (e.speakerNames.isNotEmpty) 'speaker_names': e.speakerNames,
+      if (e.lines.isNotEmpty)
+        'lines': [
+          for (final l in e.lines)
+            {
+              'id': l.id,
+              if (l.deleted) 'deleted': true,
+              if (!l.deleted && l.text != null) 'text': l.text,
+              if (!l.deleted && l.speaker != null) 'speaker': l.speaker,
+            },
+        ],
+    };
 
 DiarizationReport diarizationFromJson(Map<String, dynamic> j) {
   final stats = _map(j['stats']);

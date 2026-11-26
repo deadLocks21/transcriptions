@@ -66,12 +66,20 @@ final class CallsProvider
 
 String _$callsHash() => r'41e8dbe0adc185dcb161db0fc23f086034eaf94f';
 
+/// Détail d'un appel : suivi rapproché pendant le traitement et l'écriture de
+/// transcription.md sur kDrive, plus espacé tant que Dovetail transcrit.
+
 @ProviderFor(callDetail)
 final callDetailProvider = CallDetailFamily._();
+
+/// Détail d'un appel : suivi rapproché pendant le traitement et l'écriture de
+/// transcription.md sur kDrive, plus espacé tant que Dovetail transcrit.
 
 final class CallDetailProvider
     extends $FunctionalProvider<AsyncValue<Call>, Call, FutureOr<Call>>
     with $FutureModifier<Call>, $FutureProvider<Call> {
+  /// Détail d'un appel : suivi rapproché pendant le traitement et l'écriture de
+  /// transcription.md sur kDrive, plus espacé tant que Dovetail transcrit.
   CallDetailProvider._({
     required CallDetailFamily super.from,
     required String super.argument,
@@ -115,7 +123,10 @@ final class CallDetailProvider
   }
 }
 
-String _$callDetailHash() => r'97a8aa8d6e0c72192490a225af6882e45ce98417';
+String _$callDetailHash() => r'c0c3991564574a06a4321d9865f5f2479b663d9c';
+
+/// Détail d'un appel : suivi rapproché pendant le traitement et l'écriture de
+/// transcription.md sur kDrive, plus espacé tant que Dovetail transcrit.
 
 final class CallDetailFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<Call>, String> {
@@ -127,6 +138,9 @@ final class CallDetailFamily extends $Family
         $allTransitiveDependencies: null,
         isAutoDispose: true,
       );
+
+  /// Détail d'un appel : suivi rapproché pendant le traitement et l'écriture de
+  /// transcription.md sur kDrive, plus espacé tant que Dovetail transcrit.
 
   CallDetailProvider call(String id) =>
       CallDetailProvider._(argument: id, from: this);

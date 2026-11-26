@@ -1,4 +1,5 @@
 import 'package:transcriptions/core/domain/model/diarization.dart';
+import 'package:transcriptions/core/domain/model/transcript.dart';
 
 enum CallStatus { awaitingUpload, queued, processing, needsReview, done, failed }
 
@@ -58,6 +59,9 @@ class Call {
   /// Présent sur le détail d'un appel diarisé (vidéo Meet).
   final DiarizationReport? diarization;
 
+  /// Transcription consultable et corrigeable dans l'app.
+  final TranscriptSummary transcript;
+
   const Call({
     required this.id,
     required this.title,
@@ -82,6 +86,7 @@ class Call {
     required this.createdAt,
     required this.updatedAt,
     this.diarization,
+    this.transcript = TranscriptSummary.none,
   });
 
   /// Le serveur travaille encore dessus : à rafraîchir régulièrement.
@@ -102,6 +107,7 @@ class Call {
     List<String>? folderIds,
     CallStatus? status,
     DiarizationReport? diarization,
+    TranscriptSummary? transcript,
     DateTime? updatedAt,
   }) =>
       Call(
@@ -128,6 +134,7 @@ class Call {
         createdAt: createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
         diarization: diarization ?? this.diarization,
+        transcript: transcript ?? this.transcript,
       );
 
   @override

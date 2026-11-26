@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderException;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:transcriptions/core/domain/model/call.dart';
 import 'package:transcriptions/core/domain/model/server_info.dart';
+import 'package:transcriptions/core/domain/model/transcript.dart';
 import 'package:transcriptions/core/domain/services/calls.repository.dart';
 import 'package:transcriptions/infrastructure/providers/repository_providers.dart';
 
@@ -46,10 +47,16 @@ Future<List<Call>> calls(Ref ref) async {
   return list;
 }
 
+/// Détail d'un appel : suivi rapproché pendant le traitement et l'écriture de
+/// transcription.md sur kDrive, plus espacé tant que Dovetail transcrit.
 @Riverpod(retry: retryUntilServerBack)
 Future<Call> callDetail(Ref ref, String id) async {
   final call = await ref.watch(callsRepositoryProvider).get(id);
-  if (call.isActive) _refreshIn(ref, const Duration(seconds: 2));
+  if (call.isActive || call.transcript.kdrive == KdriveSync.pending) {
+    _refreshIn(ref, const Duration(seconds: 2));
+  } else if (call.transcript.status == TranscriptStatus.waiting) {
+    _refreshIn(ref, const Duration(seconds: 30));
+  }
   return call;
 }
 

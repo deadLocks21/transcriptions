@@ -3,6 +3,7 @@ import 'package:transcriptions/core/domain/model/call.dart';
 import 'package:transcriptions/core/domain/model/diarization.dart';
 import 'package:transcriptions/core/domain/model/media_file.dart';
 import 'package:transcriptions/core/domain/model/server_info.dart';
+import 'package:transcriptions/core/domain/model/transcript.dart';
 import 'package:transcriptions/core/domain/model/upload.dart';
 import 'package:transcriptions/core/domain/services/calls.repository.dart';
 import 'package:transcriptions/infrastructure/api/json_mappers.dart';
@@ -93,6 +94,22 @@ class DioCallsRepository implements CallsRepository {
   Future<Call> updateFolders(String id, List<String> folderIds) => _guard(
         () async => callFromJson(_json(await _dio.patch<dynamic>('/calls/$id', data: {'folder_ids': folderIds}))),
       );
+
+  @override
+  Future<CallTranscript> getTranscript(String id) =>
+      _guard(() async => transcriptFromJson(_json(await _dio.get<dynamic>('/calls/$id/transcript'))));
+
+  @override
+  Future<CallTranscript> updateTranscript(String id, TranscriptEdit edit) => _guard(() async {
+        final res = await _dio.patch<dynamic>('/calls/$id/transcript', data: transcriptEditToJson(edit));
+        return transcriptFromJson(_json(res));
+      });
+
+  @override
+  Future<Call> refreshTranscript(String id, {bool overwrite = false}) => _guard(() async {
+        final res = await _dio.post<dynamic>('/calls/$id/transcript/refresh', data: {'overwrite': overwrite});
+        return callFromJson(_json(res));
+      });
 
   @override
   Future<DiarizationReport> previewReview(String id, ReviewDecision decision) => _guard(() async {

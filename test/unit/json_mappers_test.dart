@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:transcriptions/core/domain/model/call.dart';
 import 'package:transcriptions/core/domain/model/diarization.dart';
+import 'package:transcriptions/core/domain/model/transcript.dart';
 import 'package:transcriptions/infrastructure/api/json_mappers.dart';
 
 void main() {
@@ -84,5 +85,51 @@ void main() {
     expect(call.pipeline, Pipeline.import);
     expect(call.currentStep, CallStep.download);
     expect(call.stepState(CallStep.download).note, 'téléchargement : 42 %');
+  });
+
+  test('transcription : résumé dans l’appel, contenu, corrections', () {
+    final call = callFromJson({
+      'id': 'c3',
+      'transcript': {'status': 'ready', 'lines': 12, 'edited_at': '2026-11-26T10:00:00Z', 'kdrive': 'pending'},
+    });
+    expect(call.transcript.status, TranscriptStatus.ready);
+    expect(call.transcript.lines, 12);
+    expect(call.transcript.kdrive, KdriveSync.pending);
+    expect(callFromJson({'id': 'c4'}).transcript.status, TranscriptStatus.none);
+
+    final t = transcriptFromJson({
+      'source': 'dovetail',
+      'edited_at': null,
+      'speakers': [
+        {'label': 'Participant 1', 'name': 'Léa'},
+        {'label': 'Participant 2', 'name': null},
+      ],
+      'speaker_names': {'Participant 1': 'Léa'},
+      'lines': [
+        {'id': 0, 'speaker': 'Participant 1', 'start': 3723, 'text': 'Bonjour', 'edited': true},
+      ],
+      'kdrive': {'status': 'failed', 'at': null, 'error': 'kDrive indisponible'},
+    });
+    expect(t.speakers, ['Participant 1', 'Participant 2']);
+    expect(t.displayName('Participant 1'), 'Léa');
+    expect(t.displayName('Participant 2'), 'Participant 2');
+    expect(t.lines.single.start, 3723);
+    expect(t.lines.single.edited, isTrue);
+    expect(t.kdrive, KdriveSync.failed);
+    expect(t.kdriveError, 'kDrive indisponible');
+
+    expect(
+      transcriptEditToJson(const TranscriptEdit(
+        speakerNames: {'Participant 2': null},
+        lines: [LineEdit(0, text: 'Salut'), LineEdit(1, deleted: true, text: 'ignoré')],
+      )),
+      {
+        'speaker_names': {'Participant 2': null},
+        'lines': [
+          {'id': 0, 'text': 'Salut'},
+          {'id': 1, 'deleted': true},
+        ],
+      },
+    );
   });
 }

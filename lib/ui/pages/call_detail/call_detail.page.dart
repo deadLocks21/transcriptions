@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:transcriptions/core/domain/model/call.dart';
 import 'package:transcriptions/core/domain/model/diarization.dart';
+import 'package:transcriptions/core/domain/model/transcript.dart';
 import 'package:transcriptions/infrastructure/providers/calls_providers.dart';
 import 'package:transcriptions/infrastructure/providers/folders_providers.dart';
 import 'package:transcriptions/infrastructure/providers/repository_providers.dart';
 import 'package:transcriptions/ui/pages/call_detail/review_panel.widget.dart';
+import 'package:transcriptions/ui/pages/call_detail/transcript_section.widget.dart';
 import 'package:transcriptions/ui/theme/app_theme.dart';
 import 'package:transcriptions/ui/utils/format.dart';
 import 'package:transcriptions/ui/widgets/folder_dialogs.widget.dart';
@@ -92,8 +94,14 @@ class CallDetailPage extends ConsumerWidget {
                 if (call.diarization != null && call.status != CallStatus.needsReview) ...[
                   const SizedBox(height: 12),
                   DiarizationSummary(report: call.diarization!),
+                ],
+                if (call.status != CallStatus.needsReview &&
+                    (call.transcript.status != TranscriptStatus.none || call.diarization != null)) ...[
                   const SizedBox(height: 12),
-                  TranscriptCard(report: call.diarization!),
+                  TranscriptSection(
+                    call: call,
+                    fallback: call.diarization == null ? null : TranscriptCard(report: call.diarization!),
+                  ),
                 ],
               ],
             ),

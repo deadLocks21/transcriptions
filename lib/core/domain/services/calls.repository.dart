@@ -2,6 +2,7 @@ import 'package:transcriptions/core/domain/model/call.dart';
 import 'package:transcriptions/core/domain/model/diarization.dart';
 import 'package:transcriptions/core/domain/model/media_file.dart';
 import 'package:transcriptions/core/domain/model/server_info.dart';
+import 'package:transcriptions/core/domain/model/transcript.dart';
 import 'package:transcriptions/core/domain/model/upload.dart';
 
 /// Port d'accès aux appels côté serveur.
@@ -27,6 +28,15 @@ abstract interface class CallsRepository {
 
   /// Remplace les dossiers de rangement de l'appel (à tout moment, même en traitement).
   Future<Call> updateFolders(String id, List<String> folderIds);
+  /// Transcription de l'appel (`no_transcript` tant qu'elle n'est pas récupérée).
+  Future<CallTranscript> getTranscript(String id);
+
+  /// Corrige des répliques et/ou nomme les voix ; renvoie la transcription à jour.
+  Future<CallTranscript> updateTranscript(String id, TranscriptEdit edit);
+
+  /// Vérifie tout de suite dans Dovetail ; [overwrite] remplace une transcription corrigée.
+  Future<Call> refreshTranscript(String id, {bool overwrite = false});
+
   Future<DiarizationReport> previewReview(String id, ReviewDecision decision);
   Future<Call> submitReview(String id, ReviewDecision decision);
   Future<void> delete(String id);

@@ -5,6 +5,7 @@ import 'package:transcriptions/core/domain/model/call.dart';
 import 'package:transcriptions/core/domain/model/diarization.dart';
 import 'package:transcriptions/core/domain/model/media_file.dart';
 import 'package:transcriptions/core/domain/model/server_info.dart';
+import 'package:transcriptions/core/domain/model/transcript.dart';
 import 'package:transcriptions/core/domain/model/upload.dart';
 import 'package:transcriptions/core/domain/services/calls.repository.dart';
 import 'package:transcriptions/infrastructure/memory/in_memory_folders_repository.dart';
@@ -12,6 +13,7 @@ import 'package:transcriptions/infrastructure/memory/in_memory_folders_repositor
 /// Doublure en mémoire : mode démo sans serveur (`memory`) et tests.
 class InMemoryCallsRepository implements CallsRepository {
   final Map<String, Call> _calls = {};
+  final Map<String, CallTranscript> _transcripts = {};
   final Duration processingDelay;
   int _seq = 0;
 
@@ -21,10 +23,151 @@ class InMemoryCallsRepository implements CallsRepository {
 
   @override
   Future<List<Call>> list() async =>
-      _calls.values.toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      _calls.values.map(_withTranscript).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
   @override
-  Future<Call> get(String id) async => _calls[id] ?? (throw const ApiException('not_found', status: 404));
+  Future<Call> get(String id) async =>
+      _withTranscript(_calls[id] ?? (throw const ApiException('not_found', status: 404)));
+
+  /// Résumé calculé comme le serveur : prête, attendue (Dovetail transcrit) ou absente.
+  Call _withTranscript(Call c) {
+    final t = _transcripts[c.id];
+    final TranscriptSummary summary;
+    if (t != null) {
+      summary = TranscriptSummary(
+        status: TranscriptStatus.ready,
+        lines: t.lines.length,
+        editedAt: t.editedAt,
+        kdrive: t.kdrive,
+      );
+    } else if (c.status == CallStatus.done && c.dovetailUrl != null) {
+      summary = const TranscriptSummary(status: TranscriptStatus.waiting);
+    } else {
+      summary = TranscriptSummary.none;
+    }
+    return c.copyWith(transcript: summary);
+  }
+
+  void _touch(String id) => _calls[id] = _calls[id]!.copyWith(updatedAt: DateTime.now());
+
+  /// Transcription façon export Dovetail (voix anonymes).
+  static CallTranscript demoDovetailTranscript({Map<String, String> names = const {}}) {
+    const lines = [
+      ('Participant 1', 0.0, 'Bonjour, merci d’avoir pris le temps. On fait un point sur votre dernier voyage ?'),
+      ('Participant 2', 6.0, 'Oui, avec plaisir. Globalement c’était très bien, mais la réservation a été compliquée.'),
+      ('Participant 1', 14.0, 'Qu’est-ce qui vous a bloqué, concrètement ?'),
+      ('Participant 2', 18.0, 'Le paiement en plusieurs fois n’apparaissait qu’à la dernière étape.'),
+      ('Participant 1', 27.0, 'D’accord. Et une fois sur place, tout s’est bien passé avec l’agence locale ?'),
+      ('Participant 2', 33.0, 'Parfait, le guide était super. Je recommanderais sans hésiter.'),
+    ];
+    return CallTranscript(
+      source: TranscriptSource.dovetail,
+      editedAt: null,
+      speakers: const ['Participant 1', 'Participant 2'],
+      speakerNames: names,
+      lines: [
+        for (final (i, (speaker, start, text)) in lines.indexed)
+          TranscriptLine(id: i, speaker: speaker, start: start, text: text),
+      ],
+      kdrive: KdriveSync.written,
+    );
+  }
+
+  static CallTranscript _fromReport(DiarizationReport r) {
+    final lines = <TranscriptLine>[];
+    for (final u in r.utterances) {
+      final last = lines.isEmpty ? null : lines.last;
+      if (last != null && last.speaker == u.speaker) {
+        lines[lines.length - 1] =
+            TranscriptLine(id: last.id, speaker: last.speaker, start: last.start, text: '${last.text} ${u.text}');
+      } else {
+        lines.add(TranscriptLine(id: lines.length, speaker: u.speaker, start: u.start, text: u.text));
+      }
+    }
+    return CallTranscript(
+      source: TranscriptSource.diarization,
+      editedAt: null,
+      speakers: lines.map((l) => l.speaker).toSet().toList(),
+      speakerNames: const {},
+      lines: lines,
+      kdrive: KdriveSync.written,
+    );
+  }
+
+  @override
+  Future<CallTranscript> getTranscript(String id) async {
+    await get(id);
+    return _transcripts[id] ?? (throw const ApiException('no_transcript', status: 404));
+  }
+
+  @override
+  Future<CallTranscript> updateTranscript(String id, TranscriptEdit edit) async {
+    final call = await get(id);
+    final t = await getTranscript(id);
+    final byId = {for (final l in t.lines) l.id: l};
+    final deleted = <int>{};
+    for (final e in edit.lines) {
+      final line = byId[e.id] ?? (throw ApiException('invalid_request', message: 'unknown line ${e.id}', status: 400));
+      if (e.deleted) {
+        deleted.add(e.id);
+        continue;
+      }
+      final text = e.text?.trim();
+      final speaker = e.speaker?.replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (text != null && text.isEmpty || speaker != null && speaker.isEmpty) {
+        throw const ApiException('invalid_request', status: 400);
+      }
+      final changed = (text != null && text != line.text) || (speaker != null && speaker != line.speaker);
+      byId[e.id] = TranscriptLine(
+        id: line.id,
+        speaker: speaker ?? line.speaker,
+        start: line.start,
+        text: text ?? line.text,
+        edited: line.edited || changed,
+      );
+    }
+    final names = {...t.speakerNames};
+    edit.speakerNames.forEach((label, raw) {
+      final name = raw?.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '';
+      if (name.isEmpty || name == label) {
+        names.remove(label);
+      } else {
+        names[label] = name;
+      }
+    });
+    final lines = [for (final l in byId.values) if (!deleted.contains(l.id)) l];
+    final saved = _transcripts[id] = CallTranscript(
+      source: t.source,
+      editedAt: DateTime.now(),
+      speakers: lines.map((l) => l.speaker).toSet().toList(),
+      speakerNames: names,
+      lines: lines,
+      kdrive: KdriveSync.written,
+    );
+    final named = [
+      ...edit.speakerNames.values.whereType<String>().where((n) => n.trim().isNotEmpty),
+      ...edit.lines.map((l) => l.speaker).whereType<String>(),
+    ];
+    _calls[id] = call.copyWith(participants: cleanParticipants([...call.participants, ...named]));
+    _touch(id);
+    return saved;
+  }
+
+  @override
+  Future<Call> refreshTranscript(String id, {bool overwrite = false}) async {
+    final call = await get(id);
+    if (call.status != CallStatus.done || call.dovetailUrl == null) {
+      throw const ApiException('invalid_state', status: 409);
+    }
+    final existing = _transcripts[id];
+    if (existing?.editedAt != null && !overwrite) {
+      throw const ApiException('transcript_edited', status: 409);
+    }
+    // Démo : Dovetail a fini dès qu'on vérifie.
+    _transcripts[id] = demoDovetailTranscript(names: existing?.speakerNames ?? const {});
+    _touch(id);
+    return get(id);
+  }
 
   @override
   Future<Call> create(UploadRequest request) async {
@@ -75,7 +218,10 @@ class InMemoryCallsRepository implements CallsRepository {
       },
     );
     _calls[callId] = queued;
-    Timer(processingDelay, () => _calls[callId] = _finished(queued, meet: meet));
+    Timer(processingDelay, () {
+      final done = _calls[callId] = _finished(queued, meet: meet);
+      if (meet) _transcripts[callId] = _fromReport(done.diarization!);
+    });
     return queued;
   }
 
@@ -109,7 +255,8 @@ class InMemoryCallsRepository implements CallsRepository {
     }
     const skipped = StepState(status: StepStatus.skipped, note: 'déjà dans Dovetail');
     final id = 'mem-${++_seq}';
-    return _calls[id] = _build(
+    _transcripts[id] = demoDovetailTranscript();
+    _calls[id] = _build(
       id: id,
       title: 'Import Dovetail $dataId',
       filename: '$dataId.mp4',
@@ -134,6 +281,7 @@ class InMemoryCallsRepository implements CallsRepository {
       },
       dovetailUrl: dovetailUrl,
     );
+    return _withTranscript(_calls[id]!);
   }
 
   @override
@@ -399,6 +547,7 @@ class InMemoryCallsRepository implements CallsRepository {
       createdAt: now.subtract(const Duration(days: 1, hours: 2)),
     );
     _calls['demo-meet'] = _finished(meet, meet: true);
+    _transcripts['demo-meet'] = _fromReport(_calls['demo-meet']!.diarization!);
 
     final review = _build(
       id: 'demo-review',
@@ -440,5 +589,6 @@ class InMemoryCallsRepository implements CallsRepository {
       ),
       meet: false,
     );
+    _transcripts['demo-audio'] = demoDovetailTranscript();
   }
 }
