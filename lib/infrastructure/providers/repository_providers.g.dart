@@ -47,7 +47,7 @@ final class DioProvider extends $FunctionalProvider<Dio, Dio, Dio>
   }
 }
 
-String _$dioHash() => r'9e364242c878ec82b04ed78962a204ef28a15fb5';
+String _$dioHash() => r'cd2b72ee011631f4b5a9efacda4a48dc9b2a0cce';
 
 /// `memory` → données de démo en mémoire, sinon l'API.
 

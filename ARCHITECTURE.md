@@ -8,28 +8,36 @@ UI → Application → Domain ← Infrastructure
 ```
 
 1. **Domain** (`lib/core/domain/`) — Dart pur.
-   - `model/` : `Call` (+ étapes `CallStep`/`StepState`), `DiarizationReport` (mapping des voix,
+   - `model/` : `Session` (`User`, `Device`), `PhoneNumber` (mobile FR → E.164), `Call` (+ étapes `CallStep`/`StepState`), `DiarizationReport` (mapping des voix,
      incohérences, énoncés), `MediaFile` (fichier lu en flux, abstrait), `UploadRequest`/`UploadTask`,
      `ApiSettings`, `ServerInfo`.
-   - `services/` : ports `CallsRepository`, `SettingsRepository`.
+   - `services/` : ports `AuthRepository`, `SessionRepository`, `CallsRepository`, `SettingsRepository`.
+   - `exceptions/` : `AuthException` (codes d'erreur de l'API traduits).
 2. **Application** (`lib/core/application/`) — Dart pur.
+   - `session_state.dart` : machine d'états `Anonymous → OtpRequested → Authenticated →
+     SessionExpired` (comme motorz), qui pilote la redirection du router.
    - `usecases/upload_call.usecase.dart` : déclarer l'appel puis envoyer le fichier en flux.
    - `services/participants.service.dart` : saisie des participants, titre suggéré, détection Meet.
 3. **Infrastructure** (`lib/infrastructure/`) — seul lieu de Riverpod.
+   - `auth/` : `DioAuthRepository` (`/auth/request-otp`, `/auth/verify-otp`, `/auth/logout`),
+     `InMemoryAuthRepository` (mode démo : 06 12 34 56 78, code `000000`).
+   - `session/` : session (JWT + compte + identifiant d'appareil) dans `shared_preferences`.
    - `api/` : `DioCallsRepository` + mappers JSON écrits à la main (snake_case ↔ enums).
    - `memory/` : `InMemoryCallsRepository` (mode démo + tests).
    - `files/` : `XFileMediaFile` (sélecteur / glisser-déposer, signets de sécurité macOS).
-   - `settings/`, `http/` (jeton Bearer, erreurs `{ error: { code } }`).
-   - `providers/` : `@riverpod` (codegen) — réglages, client, liste/détail **rafraîchis toutes
+   - `settings/` (URL du serveur), `http/` (JWT + `X-Device-Id` sur chaque requête ; un
+     `401 invalid_token` fait expirer la session, qui renvoie seule un code au même numéro).
+   - `providers/` : `@riverpod` (codegen) — réglages, session (`SessionController`), client, liste/détail **rafraîchis toutes
      les 2 s tant qu'un appel est en cours**, file d'uploads avec progression.
-4. **UI** (`lib/ui/`) — `pages/{home,call_detail,settings}`, `widgets/`, `router/` (go_router,
-   redirection vers Réglages tant que la connexion n'est pas configurée), `theme/`.
+4. **UI** (`lib/ui/`) — `pages/{auth,home,call_detail,settings}`, `widgets/`, `router/`
+   (go_router, redirection vers la connexion hors session), `theme/`.
 
 ## Écarts assumés par rapport à motorz
 
 - **Pas de couche DTO** : les modèles du domaine sont immuables et lus directement par l'UI.
 - **Pas d'offline-first** : l'état fait foi côté serveur (le traitement y a lieu) ; l'app suit.
-- **Pas d'OTP** : un jeton unique partagé (outil mono-utilisateur), stocké dans les préférences.
+- **Connexion identique** (mobile + code SMS, session liée à l'appareil), sans biométrie ni
+  inscription ; les appels et dossiers sont partagés entre tous les comptes.
 
 ## Règles
 

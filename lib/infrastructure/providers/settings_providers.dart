@@ -7,15 +7,14 @@ import 'package:transcriptions/infrastructure/settings/shared_prefs_settings_rep
 part 'settings_providers.g.dart';
 
 const _envBaseUrl = String.fromEnvironment('API_BASE_URL');
-const _envToken = String.fromEnvironment('API_TOKEN');
 
 /// Sur web, l'app est servie par le même hôte que l'API (préfixe `/api`, cf.
-/// README) ; ailleurs, `--dart-define=API_BASE_URL=…` ou réglages.
+/// README) ; ailleurs, `--dart-define=API_BASE_URL=…` ou l'écran de connexion.
 String defaultBaseUrl() => _envBaseUrl.isNotEmpty ? _envBaseUrl : (kIsWeb ? '${Uri.base.origin}/api' : '');
 
 @Riverpod(keepAlive: true)
 SettingsRepository settingsRepository(Ref ref) =>
-    SharedPrefsSettingsRepository(defaults: ApiSettings(baseUrl: defaultBaseUrl(), token: _envToken));
+    SharedPrefsSettingsRepository(defaults: ApiSettings(baseUrl: defaultBaseUrl()));
 
 @Riverpod(keepAlive: true)
 class ApiSettingsController extends _$ApiSettingsController {
@@ -23,7 +22,7 @@ class ApiSettingsController extends _$ApiSettingsController {
   Future<ApiSettings> build() => ref.watch(settingsRepositoryProvider).load();
 
   Future<void> save(ApiSettings settings) async {
-    final normalized = ApiSettings(baseUrl: normalizeBaseUrl(settings.baseUrl), token: settings.token.trim());
+    final normalized = ApiSettings(baseUrl: normalizeBaseUrl(settings.baseUrl));
     await ref.read(settingsRepositoryProvider).save(normalized);
     state = AsyncData(normalized);
   }

@@ -7,9 +7,12 @@ import 'package:transcriptions/core/domain/model/server_info.dart';
 import 'package:transcriptions/infrastructure/memory/in_memory_calls_repository.dart';
 import 'package:transcriptions/infrastructure/memory/in_memory_folders_repository.dart';
 import 'package:transcriptions/infrastructure/providers/repository_providers.dart';
+import 'package:transcriptions/infrastructure/providers/session_providers.dart';
 import 'package:transcriptions/infrastructure/providers/settings_providers.dart';
 import 'package:transcriptions/infrastructure/settings/shared_prefs_settings_repository.dart';
 import 'package:transcriptions/main.dart';
+
+import '../support/demo_session.dart';
 
 const _camille = 'Entretien Camille — retour de voyage';
 const _discovery = 'Discovery agence locale';
@@ -23,14 +26,13 @@ Future<ProviderContainer> _pump(
   await initializeDateFormatting('fr');
   final container = ProviderContainer(
     overrides: [
-      settingsRepositoryProvider.overrideWithValue(
-        InMemorySettingsRepository(const ApiSettings(baseUrl: 'memory', token: '')),
-      ),
+      settingsRepositoryProvider.overrideWithValue(InMemorySettingsRepository(const ApiSettings(baseUrl: 'memory'))),
+      sessionRepositoryProvider.overrideWithValue(demoSessionRepository()),
       callsRepositoryProvider.overrideWithValue(calls),
       foldersRepositoryProvider.overrideWithValue(folders),
     ],
   );
-  await container.read(apiSettingsControllerProvider.future);
+  await bootstrap(container);
   await tester.binding.setSurfaceSize(const Size(1200, 1600));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const TranscriptionsApp()));

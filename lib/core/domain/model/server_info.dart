@@ -22,16 +22,15 @@ class ServerInfo {
   });
 }
 
-/// Connexion à l'API : URL + jeton partagé.
+/// Serveur auquel l'app se connecte (la connexion se fait ensuite par SMS).
 class ApiSettings {
   final String baseUrl;
-  final String token;
 
-  const ApiSettings({required this.baseUrl, required this.token});
+  const ApiSettings({required this.baseUrl});
 
-  static const empty = ApiSettings(baseUrl: '', token: '');
+  static const empty = ApiSettings(baseUrl: '');
 
   /// `memory` : mode démo sans serveur (données simulées en mémoire).
   bool get isMemory => baseUrl == 'memory';
-  bool get isConfigured => isMemory || (baseUrl.isNotEmpty && token.isNotEmpty);
+  bool get isConfigured => baseUrl.isNotEmpty;
 }

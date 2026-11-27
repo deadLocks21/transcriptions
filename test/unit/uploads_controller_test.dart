@@ -9,9 +9,12 @@ import 'package:transcriptions/core/domain/model/upload.dart';
 import 'package:transcriptions/infrastructure/memory/in_memory_calls_repository.dart';
 import 'package:transcriptions/infrastructure/providers/calls_providers.dart';
 import 'package:transcriptions/infrastructure/providers/repository_providers.dart';
+import 'package:transcriptions/infrastructure/providers/session_providers.dart';
 import 'package:transcriptions/infrastructure/providers/settings_providers.dart';
 import 'package:transcriptions/infrastructure/providers/uploads_providers.dart';
 import 'package:transcriptions/infrastructure/settings/shared_prefs_settings_repository.dart';
+
+import '../support/demo_session.dart';
 
 class _BytesFile implements MediaFile {
   @override
@@ -32,13 +35,12 @@ void main() {
   test("un envoi pendant que la liste des appels est affichée aboutit (pas de dépendance circulaire)", () async {
     final repo = InMemoryCallsRepository(seed: false, processingDelay: const Duration(milliseconds: 10));
     final container = ProviderContainer(overrides: [
-      settingsRepositoryProvider.overrideWithValue(
-        InMemorySettingsRepository(const ApiSettings(baseUrl: 'memory', token: '')),
-      ),
+      settingsRepositoryProvider.overrideWithValue(InMemorySettingsRepository(const ApiSettings(baseUrl: 'memory'))),
+      sessionRepositoryProvider.overrideWithValue(demoSessionRepository()),
       callsRepositoryProvider.overrideWithValue(repo),
     ]);
     addTearDown(container.dispose);
-    await container.read(apiSettingsControllerProvider.future);
+    await bootstrap(container);
 
     // Comme l'écran d'accueil : la liste est écoutée pendant l'envoi.
     final sub = container.listen(callsProvider, (_, _) {});

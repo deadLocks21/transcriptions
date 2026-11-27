@@ -8,17 +8,20 @@ part of 'app_router.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// Tant que la connexion n'est pas configurée, tout mène aux réglages.
+/// Router unique, piloté par [SessionState] : hors session, tout mène à la
+/// connexion (numéro, puis code) ; connecté, la connexion mène à l'accueil.
 
 @ProviderFor(goRouter)
 final goRouterProvider = GoRouterProvider._();
 
-/// Tant que la connexion n'est pas configurée, tout mène aux réglages.
+/// Router unique, piloté par [SessionState] : hors session, tout mène à la
+/// connexion (numéro, puis code) ; connecté, la connexion mène à l'accueil.
 
 final class GoRouterProvider
     extends $FunctionalProvider<GoRouter, GoRouter, GoRouter>
     with $Provider<GoRouter> {
-  /// Tant que la connexion n'est pas configurée, tout mène aux réglages.
+  /// Router unique, piloté par [SessionState] : hors session, tout mène à la
+  /// connexion (numéro, puis code) ; connecté, la connexion mène à l'accueil.
   GoRouterProvider._()
     : super(
         from: null,
@@ -52,4 +55,4 @@ final class GoRouterProvider
   }
 }
 
-String _$goRouterHash() => r'de8a2af1dd983a3d6ac7adae2dfdd12b3454f60a';
+String _$goRouterHash() => r'0b817262bfc241fb493940240ce4338595545f42';

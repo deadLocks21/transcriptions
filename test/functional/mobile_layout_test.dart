@@ -6,9 +6,12 @@ import 'package:transcriptions/core/domain/model/server_info.dart';
 import 'package:transcriptions/infrastructure/memory/in_memory_calls_repository.dart';
 import 'package:transcriptions/infrastructure/memory/in_memory_folders_repository.dart';
 import 'package:transcriptions/infrastructure/providers/repository_providers.dart';
+import 'package:transcriptions/infrastructure/providers/session_providers.dart';
 import 'package:transcriptions/infrastructure/providers/settings_providers.dart';
 import 'package:transcriptions/infrastructure/settings/shared_prefs_settings_repository.dart';
 import 'package:transcriptions/main.dart';
+
+import '../support/demo_session.dart';
 
 const _camille = 'Entretien Camille — retour de voyage';
 const _dupont = 'Appel client Dupont';
@@ -18,14 +21,13 @@ Future<ProviderContainer> _pumpPhone(WidgetTester tester) async {
   await initializeDateFormatting('fr');
   final container = ProviderContainer(
     overrides: [
-      settingsRepositoryProvider.overrideWithValue(
-        InMemorySettingsRepository(const ApiSettings(baseUrl: 'memory', token: '')),
-      ),
+      settingsRepositoryProvider.overrideWithValue(InMemorySettingsRepository(const ApiSettings(baseUrl: 'memory'))),
+      sessionRepositoryProvider.overrideWithValue(demoSessionRepository()),
       callsRepositoryProvider.overrideWithValue(InMemoryCallsRepository()),
       foldersRepositoryProvider.overrideWithValue(InMemoryFoldersRepository()),
     ],
   );
-  await container.read(apiSettingsControllerProvider.future);
+  await bootstrap(container);
   tester.view
     ..devicePixelRatio = 3
     ..physicalSize = const Size(390 * 3, 1600 * 3);

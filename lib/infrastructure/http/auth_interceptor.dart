@@ -1,19 +1,52 @@
 import 'package:dio/dio.dart';
+import 'package:transcriptions/core/domain/model/session.dart';
 import 'package:transcriptions/core/domain/services/calls.repository.dart';
 
-/// Ajoute `Authorization: Bearer <jeton>` ; le jeton est lu paresseusement
-/// (changement de réglages pris en compte sans recréer le client).
-class AuthInterceptor extends Interceptor {
-  final String Function() _token;
+/// Routes publiques : pas de session à joindre.
+const _publicPaths = {'/auth/request-otp', '/auth/verify-otp'};
 
-  AuthInterceptor(this._token);
+/// Ajoute `Authorization: Bearer <jwt>` et `X-Device-Id` ; la session est lue
+/// paresseusement (connexion / déconnexion prises en compte sans recréer le
+/// client).
+///
+/// Signale aussi tout `401 invalid_token` (JWT expiré, appareil révoqué) via
+/// [onUnauthorized], pour redemander un code plutôt que de garder une session morte.
+class AuthInterceptor extends Interceptor {
+  final Session? Function() _session;
+  final void Function()? _onUnauthorized;
+
+  AuthInterceptor({required Session? Function() session, void Function()? onUnauthorized})
+      : _session = session,
+        _onUnauthorized = onUnauthorized;
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    final token = _token();
-    if (token.isNotEmpty) options.headers['Authorization'] = 'Bearer $token';
+    final session = _publicPaths.contains(options.path) ? null : _session();
+    if (session != null) {
+      options.headers['Authorization'] = 'Bearer ${session.jwt}';
+      options.headers['X-Device-Id'] = session.device.id;
+    }
     handler.next(options);
   }
+
+  @override
+  void onError(DioException err, ErrorInterceptorHandler handler) {
+    // `/auth/*` exclu : `verify-otp` répond aussi 401 (`invalid_otp`), une
+    // erreur de saisie, pas une session morte.
+    if (!err.requestOptions.path.startsWith('/auth/') &&
+        err.response?.statusCode == 401 &&
+        readErrorCode(err.response) == 'invalid_token') {
+      _onUnauthorized?.call();
+    }
+    handler.next(err);
+  }
+}
+
+/// Code de l'enveloppe d'erreur `{ error: { code } }`.
+String? readErrorCode(Response<dynamic>? response) {
+  final data = response?.data;
+  if (data is Map && data['error'] is Map) return (data['error'] as Map)['code'] as String?;
+  return null;
 }
 
 /// Traduit une erreur Dio en [ApiException] (code de l'enveloppe d'erreur API).

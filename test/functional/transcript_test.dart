@@ -13,9 +13,12 @@ import 'package:transcriptions/core/domain/services/calls.repository.dart';
 import 'package:transcriptions/core/domain/services/file_saver.dart';
 import 'package:transcriptions/infrastructure/memory/in_memory_calls_repository.dart';
 import 'package:transcriptions/infrastructure/providers/repository_providers.dart';
+import 'package:transcriptions/infrastructure/providers/session_providers.dart';
 import 'package:transcriptions/infrastructure/providers/settings_providers.dart';
 import 'package:transcriptions/infrastructure/settings/shared_prefs_settings_repository.dart';
 import 'package:transcriptions/main.dart';
+
+import '../support/demo_session.dart';
 
 const _dupont = 'Appel client Dupont';
 
@@ -46,14 +49,13 @@ Future<ProviderContainer> _pump(WidgetTester tester, CallsRepository repo, {File
   await initializeDateFormatting('fr');
   final container = ProviderContainer(
     overrides: [
-      settingsRepositoryProvider.overrideWithValue(
-        InMemorySettingsRepository(const ApiSettings(baseUrl: 'memory', token: '')),
-      ),
+      settingsRepositoryProvider.overrideWithValue(InMemorySettingsRepository(const ApiSettings(baseUrl: 'memory'))),
+      sessionRepositoryProvider.overrideWithValue(demoSessionRepository()),
       callsRepositoryProvider.overrideWithValue(repo),
       if (saver != null) fileSaverProvider.overrideWithValue(saver),
     ],
   );
-  await container.read(apiSettingsControllerProvider.future);
+  await bootstrap(container);
   await tester.binding.setSurfaceSize(const Size(1200, 2400));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const TranscriptionsApp()));

@@ -55,7 +55,7 @@ final class SettingsRepositoryProvider
 }
 
 String _$settingsRepositoryHash() =>
-    r'e8502bf79eea91e85fc5aadb52c94a2240de0f54';
+    r'8d6f3a5d2c84e3bc88ac13b11c6144e3d749284d';
 
 @ProviderFor(ApiSettingsController)
 final apiSettingsControllerProvider = ApiSettingsControllerProvider._();
@@ -82,7 +82,7 @@ final class ApiSettingsControllerProvider
 }
 
 String _$apiSettingsControllerHash() =>
-    r'24632942a5457df2dde7648c323495bef0181fe9';
+    r'fa064689179c17e617b2d2ad336df440cb6f45f1';
 
 abstract class _$ApiSettingsController extends $AsyncNotifier<ApiSettings> {
   FutureOr<ApiSettings> build();

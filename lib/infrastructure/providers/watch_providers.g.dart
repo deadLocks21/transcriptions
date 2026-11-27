@@ -182,7 +182,7 @@ final class FolderWatchProvider
   FolderWatch create() => FolderWatch();
 }
 
-String _$folderWatchHash() => r'ddf5b985fa94b1c23af724af9282a9469e024859';
+String _$folderWatchHash() => r'ed824320dc4c0639d40bff7afc51512647b9be71';
 
 /// Suivi des dossiers : passage au démarrage, toutes les minutes et au retour
 /// au premier plan ; les nouveaux fichiers sont proposés, jamais envoyés seuls.
