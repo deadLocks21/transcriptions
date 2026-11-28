@@ -29,3 +29,17 @@ flutter test        # mappers JSON, session/OTP, connexion, accueil + validation
 ```
 
 Voir [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Icônes
+
+Sources dans `assets/icon/` : `app_icon.svg` (icône pleine, onde → texte sur fond ardoise) et
+`app_icon_foreground.svg` (premier plan de l'icône adaptative Android, sans fond, déjà réduit dans
+la zone sûre), rendus en PNG 1024 px. Après modification :
+
+```sh
+for n in app_icon app_icon_foreground; do rsvg-convert -w 1024 -h 1024 assets/icon/$n.svg -o assets/icon/$n.png; done
+dart run flutter_launcher_icons
+```
+
+L'outil passe aussi `ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS` à `AppIcon` dans
+`ios/Runner.xcodeproj/project.pbxproj` : remettre `YES` avant de commiter.

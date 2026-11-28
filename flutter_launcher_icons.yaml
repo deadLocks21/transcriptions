@@ -1,0 +1,33 @@
+flutter_launcher_icons:
+  # Source : assets/icon/app_icon.svg (onde → texte), rendu en PNG 1024 px par
+  # `rsvg-convert -w 1024 -h 1024 assets/icon/app_icon.svg -o assets/icon/app_icon.png`.
+  image_path: "assets/icon/app_icon.png"
+
+  # Android — icône adaptative (Android 8.0+) : dessin sans fond sur l'ardoise,
+  # déjà réduit dans la zone sûre (66dp sur 108dp) → pas d'inset supplémentaire.
+  android: true
+  adaptive_icon_background: "#1E293B"
+  adaptive_icon_foreground: "assets/icon/app_icon_foreground.png"
+  adaptive_icon_foreground_inset: 0
+
+  # iOS
+  ios: true
+  remove_alpha_ios: true
+
+  # macOS
+  macos:
+    generate: true
+    image_path: "assets/icon/app_icon.png"
+
+  # Windows
+  windows:
+    generate: true
+    image_path: "assets/icon/app_icon.png"
+    icon_size: 48
+
+  # Web
+  web:
+    generate: true
+    image_path: "assets/icon/app_icon.png"
+    background_color: "#1E293B"
+    theme_color: "#FBBF24"
