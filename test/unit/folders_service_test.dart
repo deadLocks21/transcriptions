@@ -99,4 +99,19 @@ void main() {
     expect(tree.summaryLabel(['equipe', 'hiver', 'inconnu']), 'Équipe · Le Coteau Fleuri / Séjours / Camp d’hiver');
     expect(tree.summaryLabel(const []), '');
   });
+
+  test('archivage hérité des parents ; appel archivé seulement si tous ses dossiers le sont', () {
+    final tree = FolderTree(const [
+      Folder(id: 'old', name: '2025', archived: true),
+      Folder(id: 'camp', name: 'Camp', parentId: 'old'),
+      Folder(id: 'team', name: 'Équipe'),
+    ]);
+    expect(tree.isArchived('old'), isTrue);
+    expect(tree.isArchived('camp'), isTrue);
+    expect(tree.isArchived('team'), isFalse);
+    expect(tree.isCallArchived(_call('a', ['camp'])), isTrue);
+    expect(tree.isCallArchived(_call('b', ['camp', 'team'])), isFalse);
+    expect(tree.isCallArchived(_call('c', [])), isFalse); // non rangé : visible
+    expect(tree.isCallArchived(_call('d', ['supprime'])), isFalse);
+  });
 }

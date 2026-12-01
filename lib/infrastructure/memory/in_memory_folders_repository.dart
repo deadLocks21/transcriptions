@@ -55,7 +55,7 @@ class InMemoryFoldersRepository implements FoldersRepository {
     final folder = _get(id);
     final clean = _clean(name);
     _checkSibling(folder.parentId, clean, exceptId: id);
-    return _folders[id] = Folder(id: id, name: clean, parentId: folder.parentId);
+    return _folders[id] = folder.copyWith(name: clean);
   }
 
   @override
@@ -68,8 +68,11 @@ class InMemoryFoldersRepository implements FoldersRepository {
       }
     }
     _checkSibling(parentId, folder.name, exceptId: id);
-    return _folders[id] = Folder(id: id, name: folder.name, parentId: parentId);
+    return _folders[id] = folder.copyWith(parentId: () => parentId);
   }
+
+  @override
+  Future<Folder> setArchived(String id, bool archived) async => _folders[id] = _get(id).copyWith(archived: archived);
 
   @override
   Future<void> delete(String id) async {

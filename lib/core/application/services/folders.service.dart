@@ -80,6 +80,15 @@ class FolderTree {
     return list;
   }
 
+  /// Archivé lui-même ou sous un dossier archivé.
+  bool isArchived(String id) => path(id).any((f) => f.archived);
+
+  /// Appel masqué de l'accueil : rangé, et uniquement dans des dossiers archivés.
+  bool isCallArchived(Call call) {
+    final folders = resolve(call.folderIds);
+    return folders.isNotEmpty && folders.every((f) => isArchived(f.id));
+  }
+
   /// L'appel est rangé dans [folderId] ou l'un de ses sous-dossiers.
   bool contains(String folderId, Call call) {
     final ids = selfAndDescendants(folderId);

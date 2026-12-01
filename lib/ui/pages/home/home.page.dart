@@ -104,6 +104,9 @@ class HomePage extends ConsumerWidget {
 /// Filtre « Non rangés » : appels sans aucun dossier.
 const _unsorted = '__unsorted__';
 
+/// Filtre « Archivés » : appels rangés uniquement dans des dossiers archivés (masqués sinon).
+const _archived = '__archived__';
+
 /// Liste des appels avec recherche (titre, participant, dossier, nom de fichier)
 /// et filtre par dossier (sous-dossiers compris).
 class _CallsSection extends ConsumerStatefulWidget {
@@ -119,7 +122,7 @@ class _CallsSection extends ConsumerStatefulWidget {
 class _CallsSectionState extends ConsumerState<_CallsSection> {
   final _search = TextEditingController();
 
-  /// null : tous ; [_unsorted] : sans dossier ; sinon l'id du dossier.
+  /// null : tous ; [_unsorted] : sans dossier ; [_archived] : archivés ; sinon l'id du dossier.
   String? _folder;
 
   @override
@@ -134,6 +137,8 @@ class _CallsSectionState extends ConsumerState<_CallsSection> {
       );
 
   bool _inFilter(Call call, FolderTree tree) => switch (_folder) {
+        _archived => tree.isCallArchived(call),
+        _ when tree.isCallArchived(call) => false,
         null => true,
         _unsorted => tree.resolve(call.folderIds).isEmpty,
         final id => tree.contains(id, call),
@@ -143,11 +148,17 @@ class _CallsSectionState extends ConsumerState<_CallsSection> {
   Widget build(BuildContext context) {
     final query = _search.text.trim();
     final tree = ref.watch(folderTreeProvider).value ?? FolderTree(const []);
-    // Dossier supprimé entre-temps : retour à « Tous ».
-    if (_folder != null && _folder != _unsorted && !tree.byId.containsKey(_folder)) _folder = null;
+    // Dossier supprimé ou archivé entre-temps : retour à « Tous ».
+    if (_folder != null &&
+        _folder != _unsorted &&
+        _folder != _archived &&
+        (!tree.byId.containsKey(_folder) || tree.isArchived(_folder!))) {
+      _folder = null;
+    }
     final filterLabel = switch (_folder) {
       null => null,
       _unsorted => 'Non rangés',
+      _archived => 'Archivés',
       final id => tree.pathLabel(id),
     };
     final compact = isCompactWidth(context);
@@ -212,6 +223,7 @@ class _CallsSectionState extends ConsumerState<_CallsSection> {
                 .toList();
             if (list.isEmpty) {
               return _message(switch ((query.isEmpty, filterLabel)) {
+                (true, null) => 'Aucun appel hors des dossiers archivés (filtre « Archivés »).',
                 (true, final folder?) => 'Aucun appel dans « $folder ».',
                 (false, final folder?) => 'Aucun appel dans « $folder » ne correspond à « $query ».',
                 _ => 'Aucun appel ne correspond à « $query ».',
@@ -260,12 +272,20 @@ class _FolderFilter extends StatelessWidget {
   });
 
   /// (valeur, libellé, profondeur, nombre d'appels, icône) ; « Tous » vaut '' (null n'appelle pas `onSelected`).
-  List<(String, String, int, int?, IconData)> get _entries => [
-        ('', 'Tous les dossiers', 0, null, Icons.all_inbox_outlined),
-        (_unsorted, 'Non rangés', 0, calls.where((c) => tree.resolve(c.folderIds).isEmpty).length, Icons.inbox_outlined),
-        for (final (folder, depth) in tree.flatten())
-          (folder.id, folder.name, depth, tree.callCount(folder.id, calls), Icons.folder_outlined),
-      ];
+  /// Dossiers archivés absents ; leurs appels comptent seulement dans « Archivés ».
+  List<(String, String, int, int?, IconData)> get _entries {
+    final active = calls.where((c) => !tree.isCallArchived(c)).toList();
+    final archived = calls.length - active.length;
+    return [
+      ('', 'Tous les dossiers', 0, null, Icons.all_inbox_outlined),
+      (_unsorted, 'Non rangés', 0, active.where((c) => tree.resolve(c.folderIds).isEmpty).length, Icons.inbox_outlined),
+      for (final (folder, depth) in tree.flatten())
+        if (!tree.isArchived(folder.id))
+          (folder.id, folder.name, depth, tree.callCount(folder.id, active), Icons.folder_outlined),
+      if (archived > 0 || tree.byId.values.any((f) => f.archived))
+        (_archived, 'Archivés', 0, archived, Icons.inventory_2_outlined),
+    ];
+  }
 
   bool _isCurrent(String value) => (value == '' ? null : value) == selected;
 
@@ -308,7 +328,7 @@ class _FolderFilter extends StatelessWidget {
                 child: Text('Filtrer par dossier', style: Theme.of(ctx).textTheme.titleMedium),
               ),
               for (final (i, e) in _entries.indexed) ...[
-                if (i == 2) const Divider(),
+                if (i == 2 || e.$1 == _archived) const Divider(),
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                   selected: _isCurrent(e.$1),
@@ -339,7 +359,7 @@ class _FolderFilter extends StatelessWidget {
       onSelected: (v) => onSelected(v == '' ? null : v),
       itemBuilder: (_) => [
         for (final (i, e) in entries.indexed) ...[
-          if (i == 2) const PopupMenuDivider(),
+          if (i == 2 || e.$1 == _archived) const PopupMenuDivider(),
           PopupMenuItem<String?>(value: e.$1, child: _row(context, e)),
         ],
       ],

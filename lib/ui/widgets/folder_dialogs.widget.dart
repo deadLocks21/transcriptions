@@ -240,6 +240,8 @@ class _CallFoldersDialogState extends ConsumerState<CallFoldersDialog> {
           shrinkWrap: true,
           children: [
             for (final (folder, depth) in tree.flatten())
+              // Archivés masqués, sauf s'ils mènent à un dossier déjà coché (pas de retrait silencieux).
+              if (!tree.isArchived(folder.id) || tree.selfAndDescendants(folder.id).any(_selected!.contains))
               CheckboxListTile(
                 dense: true,
                 controlAffinity: ListTileControlAffinity.leading,
@@ -257,7 +259,7 @@ class _CallFoldersDialogState extends ConsumerState<CallFoldersDialog> {
                     : (_) => setState(
                         () => _selected!.contains(folder.id) ? _selected!.remove(folder.id) : _selected!.add(folder.id),
                       ),
-                title: Text(folder.name),
+                title: Text(tree.isArchived(folder.id) ? '${folder.name} (archivé)' : folder.name),
               ),
           ],
         ),

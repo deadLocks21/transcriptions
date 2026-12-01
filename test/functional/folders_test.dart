@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -10,6 +11,7 @@ import 'package:transcriptions/infrastructure/providers/repository_providers.dar
 import 'package:transcriptions/infrastructure/providers/session_providers.dart';
 import 'package:transcriptions/infrastructure/providers/settings_providers.dart';
 import 'package:transcriptions/infrastructure/settings/shared_prefs_settings_repository.dart';
+import 'package:transcriptions/infrastructure/providers/folders_providers.dart';
 import 'package:transcriptions/main.dart';
 
 import '../support/demo_session.dart';
@@ -200,6 +202,62 @@ void main() {
     await _settle(tester);
     expect(find.text('Équipe'), findsOneWidget);
     expect(find.text('Clients / Entretiens utilisateurs'), findsNothing);
+    await _teardown(tester, container);
+  });
+
+  testWidgets('archiver un dossier : masqué des listes, ses appels dans « Archivés »', (tester) async {
+    final folders = InMemoryFoldersRepository();
+    final container = await _pump(tester, InMemoryCallsRepository(), folders);
+    expect(find.text(_camille), findsOneWidget);
+
+    // Archiver « Clients » archive aussi « Entretiens utilisateurs » (où est rangé Camille).
+    await tester.tap(find.byTooltip('Réglages'));
+    await _settle(tester);
+    await _folderAction(tester, 'Clients', 'Archiver');
+    expect(find.text('archivé avec son parent'), findsNothing);
+    expect(find.textContaining('archivé avec son parent'), findsOneWidget);
+    await tester.tap(find.byTooltip('Actions sur Entretiens utilisateurs'));
+    await _settle(tester);
+    expect(
+      tester
+          .widget<PopupMenuItem<Object?>>(
+            find.ancestor(of: find.text('Archiver'), matching: find.byWidgetPredicate((w) => w is PopupMenuItem)),
+          )
+          .enabled,
+      isFalse,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape); // ferme le menu
+    await _settle(tester);
+    await tester.tap(find.byTooltip('Retour'));
+    await _settle(tester);
+
+    expect(find.text(_camille), findsNothing);
+    expect(find.text(_dupont), findsOneWidget);
+    await tester.tap(find.byTooltip('Filtrer par dossier'));
+    await _settle(tester);
+    expect(find.text('Clients'), findsNothing);
+    await tester.tap(find.text('Archivés'));
+    await _settle(tester);
+    expect(find.text(_camille), findsOneWidget);
+    expect(find.text(_dupont), findsNothing);
+
+    // Ranger : dossier archivé affiché seulement là où l'appel est déjà rangé.
+    await tester.tap(_tile(_camille), buttons: kSecondaryButton);
+    await _settle(tester);
+    await tester.tap(find.text('Dossiers…'));
+    await _settle(tester);
+    expect(find.widgetWithText(CheckboxListTile, 'Entretiens utilisateurs (archivé)'), findsOneWidget);
+    await tester.tap(find.text('Annuler'));
+    await _settle(tester);
+
+    // Désarchivé : plus dans « Archivés », de retour dans la liste.
+    await folders.setArchived(InMemoryFoldersRepository.demoClients, false);
+    container.invalidate(folderTreeProvider);
+    await _settle(tester);
+    expect(find.text(_camille), findsNothing);
+    await tester.tap(find.byTooltip('Retirer le filtre'));
+    await _settle(tester);
+    expect(find.text(_camille), findsOneWidget);
     await _teardown(tester, container);
   });
 }

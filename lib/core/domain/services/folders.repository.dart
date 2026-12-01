@@ -11,6 +11,9 @@ abstract interface class FoldersRepository {
   /// Déplace sous [parentId] (null → racine) ; refusé dans soi-même ou un descendant.
   Future<Folder> move(String id, String? parentId);
 
+  /// Archive (masque des listes) ou désarchive le dossier ; ses sous-dossiers suivent.
+  Future<Folder> setArchived(String id, bool archived);
+
   /// Supprime le dossier et ses sous-dossiers ; les appels restent, seul le rangement disparaît.
   Future<void> delete(String id);
 }

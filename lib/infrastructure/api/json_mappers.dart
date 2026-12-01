@@ -179,4 +179,9 @@ ServerInfo serverInfoFromJson(Map<String, dynamic> j) => ServerInfo(
     );
 
 Folder folderFromJson(Map<String, dynamic> j) =>
-    Folder(id: j['id'] as String, name: j['name'] as String? ?? '', parentId: j['parent_id'] as String?);
+    Folder(
+  id: j['id'] as String,
+  name: j['name'] as String? ?? '',
+  parentId: j['parent_id'] as String?,
+  archived: j['archived_at'] != null,
+);

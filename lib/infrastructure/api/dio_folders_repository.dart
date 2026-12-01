@@ -39,6 +39,10 @@ class DioFoldersRepository implements FoldersRepository {
       _guard(() async => _folder(await _dio.patch<dynamic>('/folders/$id', data: {'parent_id': parentId})));
 
   @override
+  Future<Folder> setArchived(String id, bool archived) =>
+      _guard(() async => _folder(await _dio.patch<dynamic>('/folders/$id', data: {'archived': archived})));
+
+  @override
   Future<void> delete(String id) => _guard(() async {
     await _dio.delete<dynamic>('/folders/$id');
   });

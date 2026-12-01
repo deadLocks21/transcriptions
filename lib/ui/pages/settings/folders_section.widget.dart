@@ -10,10 +10,10 @@ import 'package:transcriptions/infrastructure/providers/repository_providers.dar
 import 'package:transcriptions/ui/theme/app_theme.dart';
 import 'package:transcriptions/ui/widgets/folder_dialogs.widget.dart';
 
-enum _FolderAction { addChild, rename, move, delete }
+enum _FolderAction { addChild, rename, move, archive, delete }
 
 /// Gestion de l'arborescence de rangement (réglages) : créer, imbriquer,
-/// renommer, déplacer, supprimer. Rien n'est reflété sur kDrive.
+/// renommer, déplacer, archiver, supprimer. Rien n'est reflété sur kDrive.
 class FoldersSection extends ConsumerWidget {
   const FoldersSection({super.key});
 
@@ -62,6 +62,22 @@ class FoldersSection extends ConsumerWidget {
         try {
           await repo.move(folder.id, target.parentId);
           _refresh(ref);
+        } catch (e) {
+          messenger.showSnackBar(SnackBar(content: Text(folderErrorLabel(e))));
+        }
+      case _FolderAction.archive:
+        try {
+          await repo.setArchived(folder.id, !folder.archived);
+          _refresh(ref);
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(
+                folder.archived
+                    ? '« ${folder.name} » désarchivé'
+                    : '« ${folder.name} » archivé : masqué des listes, avec ses sous-dossiers',
+              ),
+            ),
+          );
         } catch (e) {
           messenger.showSnackBar(SnackBar(content: Text(folderErrorLabel(e))));
         }
@@ -136,36 +152,55 @@ class FoldersSection extends ConsumerWidget {
                   for (final (folder, depth) in tree.flatten())
                     ListTile(
                       dense: true,
+                      // Archivé (lui-même ou sous un dossier archivé) : grisé.
+                      textColor: tree.isArchived(folder.id) ? colors.muted : null,
+                      iconColor: tree.isArchived(folder.id) ? colors.muted : null,
                       contentPadding: EdgeInsets.only(left: 16 + depth * 24.0, right: 4),
                       leading: Icon(
-                        tree.children(folder.id).isEmpty ? Icons.folder_outlined : Icons.folder_copy_outlined,
+                        tree.isArchived(folder.id)
+                            ? Icons.inventory_2_outlined
+                            : tree.children(folder.id).isEmpty
+                            ? Icons.folder_outlined
+                            : Icons.folder_copy_outlined,
                         size: 20,
                       ),
                       title: Text(folder.name),
                       subtitle: Text(
-                        _countLabel(tree.callCount(folder.id, calls)),
+                        [
+                          _countLabel(tree.callCount(folder.id, calls)),
+                          if (folder.archived) 'archivé' else if (tree.isArchived(folder.id)) 'archivé avec son parent',
+                        ].join(' · '),
                         style: TextStyle(color: colors.muted),
                       ),
                       trailing: PopupMenuButton<_FolderAction>(
                         tooltip: 'Actions sur ${folder.name}',
                         onSelected: (action) => _onAction(context, ref, tree, folder, action, calls),
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(
+                        itemBuilder: (_) => [
+                          const PopupMenuItem(
                             value: _FolderAction.addChild,
                             child: ListTile(
                               leading: Icon(Icons.create_new_folder_outlined),
                               title: Text('Nouveau sous-dossier…'),
                             ),
                           ),
-                          PopupMenuItem(
+                          const PopupMenuItem(
                             value: _FolderAction.rename,
                             child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Renommer…')),
                           ),
-                          PopupMenuItem(
+                          const PopupMenuItem(
                             value: _FolderAction.move,
                             child: ListTile(leading: Icon(Icons.drive_file_move_outlined), title: Text('Déplacer…')),
                           ),
                           PopupMenuItem(
+                            value: _FolderAction.archive,
+                            // Archivé avec son parent : c'est le parent qu'on désarchive.
+                            enabled: folder.archived || !tree.isArchived(folder.id),
+                            child: ListTile(
+                              leading: Icon(folder.archived ? Icons.unarchive_outlined : Icons.archive_outlined),
+                              title: Text(folder.archived ? 'Désarchiver' : 'Archiver'),
+                            ),
+                          ),
+                          const PopupMenuItem(
                             value: _FolderAction.delete,
                             child: ListTile(leading: Icon(Icons.delete_outline), title: Text('Supprimer…')),
                           ),
