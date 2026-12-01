@@ -7,6 +7,9 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:transcriptions/core/domain/model/media_source.dart';
 import 'package:transcriptions/core/domain/model/server_info.dart';
 import 'package:transcriptions/infrastructure/memory/in_memory_calls_repository.dart';
+import 'package:transcriptions/core/domain/services/playback_progress.repository.dart';
+import 'package:transcriptions/infrastructure/playback/playback_progress_store.dart';
+import 'package:transcriptions/infrastructure/providers/playback_providers.dart';
 import 'package:transcriptions/infrastructure/providers/repository_providers.dart';
 import 'package:transcriptions/infrastructure/providers/session_providers.dart';
 import 'package:transcriptions/infrastructure/providers/settings_providers.dart';
@@ -76,13 +79,14 @@ class _FakeEngine implements PlayerEngine {
   Widget get surface => const SizedBox();
 }
 
-Future<ProviderContainer> _pump(WidgetTester tester, {_FakeEngine? engine}) async {
+Future<ProviderContainer> _pump(WidgetTester tester, {_FakeEngine? engine, InMemoryPlaybackProgress? progress}) async {
   await initializeDateFormatting('fr');
   final container = ProviderContainer(
     overrides: [
       settingsRepositoryProvider.overrideWithValue(InMemorySettingsRepository(const ApiSettings(baseUrl: 'memory'))),
       sessionRepositoryProvider.overrideWithValue(demoSessionRepository()),
       callsRepositoryProvider.overrideWithValue(InMemoryCallsRepository()),
+      playbackProgressRepositoryProvider.overrideWithValue(progress ?? InMemoryPlaybackProgress()),
       if (engine != null) ...[
         playerEngineFactoryProvider.overrideWithValue(() => engine),
         callMediaSourceProvider(_dupontId).overrideWithValue(
@@ -172,5 +176,65 @@ void main() {
     expect(find.byTooltip('Lire'), findsNothing);
     expect(find.byTooltip('Lire à partir de 00:14'), findsNothing);
     await _teardown(tester, container);
+  });
+
+  testWidgets('progression gardée sur l’appareil : reprise, depuis le début, barre de l’accueil', (tester) async {
+    final progress = InMemoryPlaybackProgress();
+    var engine = _FakeEngine();
+    var container = await _pump(tester, engine: engine, progress: progress);
+    await tester.tap(find.text(_dupont));
+    await _settle(tester);
+    expect(find.textContaining('Reprise à'), findsNothing);
+
+    await tester.tap(find.byTooltip('Lire'));
+    await _settle(tester);
+    engine.emitPosition(const Duration(seconds: 20));
+    await _settle(tester);
+    await tester.tap(find.byTooltip('Pause'));
+    await _settle(tester);
+    expect(progress.saved[_dupontId]!.position, const Duration(seconds: 20));
+    expect(progress.saved[_dupontId]!.duration, const Duration(minutes: 1));
+
+    // Accueil : part écoutée.
+    await tester.tap(find.byTooltip('Retour'));
+    await _settle(tester);
+    expect(find.byTooltip('Écouté jusqu’à 00:20'), findsOneWidget);
+    await _teardown(tester, container);
+
+    // Nouveau lancement de l'app : reprise proposée, appliquée à la lecture.
+    engine = _FakeEngine();
+    container = await _pump(tester, engine: engine, progress: progress);
+    await tester.tap(find.text(_dupont));
+    await _settle(tester);
+    expect(find.text('Reprise à 00:20'), findsOneWidget);
+    await tester.tap(find.byTooltip('Lire'));
+    await _settle(tester);
+    expect(engine.calls, ['open', 'seek 20', 'play']);
+    expect(find.text('Reprise à 00:20'), findsNothing);
+    await _teardown(tester, container);
+
+    // « Depuis le début » ignore la position enregistrée.
+    engine = _FakeEngine();
+    container = await _pump(tester, engine: engine, progress: progress);
+    await tester.tap(find.text(_dupont));
+    await _settle(tester);
+    await tester.tap(find.text('Depuis le début'));
+    await _settle(tester);
+    expect(engine.calls, ['open', 'seek 0', 'play']);
+    await _teardown(tester, container);
+  });
+
+  test('début et fin d’écoute : position effacée', () async {
+    final progress = InMemoryPlaybackProgress({
+      _dupontId: const PlaybackProgress(Duration(minutes: 5), Duration(minutes: 30)),
+    });
+    final container = ProviderContainer(overrides: [playbackProgressRepositoryProvider.overrideWithValue(progress)]);
+    addTearDown(container.dispose);
+    final notifier = container.read(playbackProgressesProvider.notifier);
+    await notifier.record('a', const Duration(minutes: 10), const Duration(minutes: 30));
+    expect(progress.saved.keys, {_dupontId, 'a'});
+    await notifier.record('a', const Duration(minutes: 29, seconds: 45), const Duration(minutes: 30)); // fin
+    await notifier.record(_dupontId, const Duration(seconds: 2), const Duration(minutes: 30)); // revenu au début
+    expect(progress.saved, isEmpty);
   });
 }

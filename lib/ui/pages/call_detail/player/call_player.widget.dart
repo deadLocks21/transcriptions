@@ -136,6 +136,23 @@ class _CallPlayerCardState extends ConsumerState<CallPlayerCard> {
                 ),
               ),
             Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: controls),
+            if (!state.opened && state.resumeAt != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+                child: Row(
+                  children: [
+                    Icon(Icons.history, size: 18, color: colors.muted),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Reprise à ${formatTimestamp(state.resumeAt!.inMilliseconds / 1000)}',
+                        style: TextStyle(color: colors.muted),
+                      ),
+                    ),
+                    TextButton(onPressed: player.restart, child: const Text('Depuis le début')),
+                  ],
+                ),
+              ),
             if (state.error != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),

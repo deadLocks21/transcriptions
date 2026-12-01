@@ -9,6 +9,7 @@ import 'package:transcriptions/core/domain/model/upload.dart';
 import 'package:transcriptions/infrastructure/files/xfile_media_file.dart';
 import 'package:transcriptions/infrastructure/providers/calls_providers.dart';
 import 'package:transcriptions/infrastructure/providers/folders_providers.dart';
+import 'package:transcriptions/infrastructure/providers/playback_providers.dart';
 import 'package:transcriptions/infrastructure/providers/uploads_providers.dart';
 import 'package:transcriptions/ui/pages/home/dovetail_import_dialog.widget.dart';
 import 'package:transcriptions/ui/pages/home/upload_dialog.widget.dart';
@@ -455,6 +456,7 @@ class _CallTile extends StatelessWidget {
           Text(subtitle, style: TextStyle(color: muted)),
           if (call.participants.isNotEmpty) line(Icons.people_outline, call.participants.join(', ')),
           if (folders.isNotEmpty) line(Icons.folder_outlined, folders),
+          _ListenedBar(callId: call.id),
         ],
       ),
       trailing: Row(
@@ -472,6 +474,26 @@ class _CallTile extends StatelessWidget {
         ],
       ),
         ),
+      ),
+    );
+  }
+}
+
+/// Appel entamé : part écoutée (position gardée sur l'appareil).
+class _ListenedBar extends ConsumerWidget {
+  final String callId;
+
+  const _ListenedBar({required this.callId});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final progress = ref.watch(playbackProgressesProvider.select((m) => m.value?[callId]));
+    if (progress == null || progress.fraction <= 0) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, right: 24),
+      child: Tooltip(
+        message: 'Écouté jusqu’à ${formatTimestamp(progress.position.inMilliseconds / 1000)}',
+        child: LinearProgressIndicator(value: progress.fraction, minHeight: 3, borderRadius: BorderRadius.circular(2)),
       ),
     );
   }

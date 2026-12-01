@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:transcriptions/core/domain/model/media_source.dart';
+import 'package:transcriptions/infrastructure/providers/playback_providers.dart';
 import 'package:transcriptions/infrastructure/providers/session_providers.dart';
 import 'package:transcriptions/infrastructure/providers/settings_providers.dart';
 import 'package:transcriptions/ui/pages/call_detail/player/media_kit_player_engine.dart';
@@ -40,6 +41,9 @@ class CallPlayerState {
   /// Image de la vidéo, une fois le flux ouvert.
   final Widget? surface;
 
+  /// Position enregistrée sur l'appareil : la lecture y reprend.
+  final Duration? resumeAt;
+
   const CallPlayerState({
     this.opened = false,
     this.playing = false,
@@ -49,6 +53,7 @@ class CallPlayerState {
     this.rate = 1,
     this.error,
     this.surface,
+    this.resumeAt,
   });
 
   CallPlayerState copyWith({
@@ -60,6 +65,7 @@ class CallPlayerState {
     double? rate,
     String? Function()? error,
     Widget? surface,
+    Duration? Function()? resumeAt,
   }) => CallPlayerState(
     opened: opened ?? this.opened,
     playing: playing ?? this.playing,
@@ -69,6 +75,7 @@ class CallPlayerState {
     rate: rate ?? this.rate,
     error: error == null ? this.error : error(),
     surface: surface ?? this.surface,
+    resumeAt: resumeAt == null ? this.resumeAt : resumeAt(),
   );
 }
 
@@ -79,16 +86,52 @@ class CallPlayerState {
 class CallPlayer extends _$CallPlayer {
   PlayerEngine? _engine;
   final _subs = <StreamSubscription<Object?>>[];
+  late PlaybackProgresses _progress;
+
+  /// Lecture déjà lancée (ou position choisie) : la reprise automatique ne s'applique plus.
+  bool _started = false;
+  Duration _lastSaved = Duration.zero;
+
+  /// Copies de la position et de la durée : `state` est illisible pendant la libération.
+  Duration _position = Duration.zero;
+  Duration _duration = Duration.zero;
+
+  static const _saveEvery = Duration(seconds: 5);
 
   @override
   CallPlayerState build(String callId) {
+    _progress = ref.read(playbackProgressesProvider.notifier);
+    ref.read(playbackProgressesProvider.future).then((saved) {
+      final p = saved[callId];
+      if (p != null && !_started) _set((s) => s.copyWith(resumeAt: () => p.position, position: p.position));
+    });
     ref.onDispose(() {
+      // En quittant l'appel ; différé : un autre provider ne se modifie pas pendant la libération.
+      if (_started && _opened) {
+        final (progress, id, position, duration) = (_progress, callId, _position, _duration);
+        Future.microtask(() => progress.record(id, position, duration));
+      }
       for (final s in _subs) {
         s.cancel();
       }
       _engine?.dispose();
     });
     return const CallPlayerState();
+  }
+
+  /// Position enregistrée sur l'appareil (seulement si la lecture a été lancée).
+  void _save() {
+    if (!_started || !_opened) return;
+    _lastSaved = _position;
+    _progress.record(callId, _position, _duration);
+  }
+
+  bool get _opened => _engine != null;
+
+  void _onPosition(Duration p) {
+    _position = p;
+    _set((s) => s.copyWith(position: p));
+    if (state.playing && (p - _lastSaved).abs() >= _saveEvery) _save();
   }
 
   void _set(CallPlayerState Function(CallPlayerState s) change) {
@@ -101,9 +144,15 @@ class CallPlayer extends _$CallPlayer {
     if (source == null) return null;
     final engine = _engine = ref.read(playerEngineFactoryProvider)();
     _subs.addAll([
-      engine.positionStream.listen((p) => _set((s) => s.copyWith(position: p))),
-      engine.durationStream.listen((d) => _set((s) => s.copyWith(duration: d))),
-      engine.playingStream.listen((p) => _set((s) => s.copyWith(playing: p))),
+      engine.positionStream.listen(_onPosition),
+      engine.durationStream.listen((d) {
+        _duration = d;
+        _set((s) => s.copyWith(duration: d));
+      }),
+      engine.playingStream.listen((p) {
+        _set((s) => s.copyWith(playing: p));
+        if (!p) _save(); // pause
+      }),
       engine.bufferingStream.listen((b) => _set((s) => s.copyWith(buffering: b))),
       engine.errorStream.listen((e) => _set((s) => s.copyWith(error: () => e))),
     ]);
@@ -113,13 +162,30 @@ class CallPlayer extends _$CallPlayer {
     return engine;
   }
 
-  Future<void> play() async => (await _open())?.play();
+  /// Lecture ; la première fois, reprend à la position enregistrée.
+  Future<void> play() async {
+    final engine = await _open();
+    if (engine == null) return;
+    if (!_started) {
+      _started = true;
+      final resume = state.resumeAt;
+      if (resume != null) await engine.seek(resume);
+    }
+    await engine.play();
+  }
+
+  /// Ignore la position enregistrée.
+  Future<void> restart() async {
+    _set((s) => s.copyWith(resumeAt: () => null));
+    await playFrom(Duration.zero);
+  }
 
   Future<void> pause() async => _engine?.pause();
 
   Future<void> toggle() => state.playing ? pause() : play();
 
   Future<void> seek(Duration position) async {
+    _started = true;
     _set((s) => s.copyWith(position: position)); // curseur réactif pendant le chargement
     await (await _open())?.seek(position);
   }
