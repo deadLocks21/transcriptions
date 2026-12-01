@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- API et lecture en flux des enregistrements (les builds debug l'ajoutent seuls, pas la release). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="transcriptions"
         android:name="${applicationName}"

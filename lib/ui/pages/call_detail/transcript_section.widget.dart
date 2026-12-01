@@ -11,6 +11,8 @@ import 'package:transcriptions/infrastructure/http/auth_interceptor.dart';
 import 'package:transcriptions/infrastructure/providers/calls_providers.dart';
 import 'package:transcriptions/infrastructure/providers/repository_providers.dart';
 import 'package:transcriptions/infrastructure/providers/transcript_providers.dart';
+import 'package:transcriptions/ui/pages/call_detail/player/call_player.controller.dart';
+import 'package:transcriptions/ui/pages/call_detail/player/call_player.widget.dart';
 import 'package:transcriptions/ui/theme/app_theme.dart';
 import 'package:transcriptions/ui/utils/format.dart';
 
@@ -227,6 +229,8 @@ class _TranscriptEditorState extends ConsumerState<TranscriptEditor> {
               .where((l) => searchKey(l.text).contains(query) || searchKey(t.displayName(l.speaker)).contains(query))
               .toList();
     final shown = _all || query.isNotEmpty ? matches : matches.take(_preview).toList();
+    // Fin de chaque réplique pour la lecture : début de la suivante dans la transcription complète.
+    final nextStarts = {for (var i = 0; i < t.lines.length - 1; i++) t.lines[i].id: t.lines[i + 1].start};
 
     return Card(
       child: Padding(
@@ -303,6 +307,7 @@ class _TranscriptEditorState extends ConsumerState<TranscriptEditor> {
               _LineTile(
                 key: ValueKey(line.id),
                 call: widget.call,
+                nextStart: nextStarts[line.id],
                 transcript: t,
                 line: line,
                 editing: _editing == line.id,
@@ -373,6 +378,9 @@ class _Facts extends StatelessWidget {
 
 String _excerpt(String text, int max) => text.length <= max ? text : '${text.substring(0, max).trimRight()}…';
 
+/// Réplique en cours de lecture (surlignée).
+const currentLineKey = ValueKey('transcript-current-line');
+
 /// Valeur spéciale du menu des voix : saisir un autre nom.
 const _otherSpeaker = '\u0000other';
 
@@ -387,6 +395,9 @@ class _LineTile extends StatefulWidget {
   final Future<void> Function(String speaker) onSpeaker;
   final VoidCallback onDelete;
 
+  /// Début de la réplique suivante (fin de celle-ci pour le surlignage pendant la lecture).
+  final double? nextStart;
+
   const _LineTile({
     super.key,
     required this.call,
@@ -398,6 +409,7 @@ class _LineTile extends StatefulWidget {
     required this.onSave,
     required this.onSpeaker,
     required this.onDelete,
+    this.nextStart,
   });
 
   @override
@@ -459,84 +471,127 @@ class _LineTileState extends State<_LineTile> {
     final line = widget.line;
     final name = widget.transcript.displayName(line.speaker);
     final compact = isCompactWidth(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: SizedBox(
-              width: compact ? 52 : 64,
-              child: Text(formatTimestamp(line.start), style: TextStyle(color: colors.muted, fontSize: 13)),
-            ),
+    final callId = widget.call.id;
+    // Réplique en cours de lecture : surlignée (reconstruite seulement quand elle change).
+    return Consumer(
+      builder: (context, ref, child) {
+        final current = ref.watch(
+          callPlayerProvider(callId).select((s) {
+            final ms = s.position.inMilliseconds;
+            return s.opened && ms >= line.start * 1000 && (widget.nextStart == null || ms < widget.nextStart! * 1000);
+          }),
+        );
+        return DecoratedBox(
+          key: current ? currentLineKey : null,
+          decoration: BoxDecoration(
+            color: current ? Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.4) : null,
+            borderRadius: BorderRadius.circular(8),
           ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                PopupMenuButton<String>(
-                  tooltip: 'Changer l’intervenant de cette réplique',
-                  onSelected: _pickSpeaker,
-                  itemBuilder: (_) => [
-                    for (final (value, label) in _speakerChoices())
-                      CheckedPopupMenuItem(value: value, checked: value == line.speaker, child: Text(label)),
-                    const PopupMenuDivider(),
-                    const PopupMenuItem(value: _otherSpeaker, child: Text('Autre personne…')),
-                  ],
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            name,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
+          child: child,
+        );
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: SizedBox(
+                width: compact ? 52 : 64,
+                child: Consumer(
+                  builder: (context, ref, _) {
+                    final label = Text(
+                      formatTimestamp(line.start),
+                      style: TextStyle(color: colors.muted, fontSize: 13),
+                    );
+                    if (!CallPlayerCard.canShow(ref, widget.call)) return label;
+                    return Tooltip(
+                      message: 'Lire à partir de ${formatTimestamp(line.start)}',
+                      child: InkWell(
+                        onTap: () => ref
+                            .read(callPlayerProvider(callId).notifier)
+                            .playFrom(Duration(milliseconds: (line.start * 1000).round())),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(child: label),
+                            Icon(Icons.play_arrow, size: 14, color: colors.muted),
+                          ],
                         ),
-                        Icon(Icons.arrow_drop_down, size: 18, color: colors.muted),
-                        if (line.edited)
-                          Tooltip(
-                            message: 'Corrigée dans l’app',
-                            child: Icon(Icons.edit_note, size: 16, color: colors.info),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  PopupMenuButton<String>(
+                    tooltip: 'Changer l’intervenant de cette réplique',
+                    onSelected: _pickSpeaker,
+                    itemBuilder: (_) => [
+                      for (final (value, label) in _speakerChoices())
+                        CheckedPopupMenuItem(value: value, checked: value == line.speaker, child: Text(label)),
+                      const PopupMenuDivider(),
+                      const PopupMenuItem(value: _otherSpeaker, child: Text('Autre personne…')),
+                    ],
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              name,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w700),
+                            ),
                           ),
-                      ],
+                          Icon(Icons.arrow_drop_down, size: 18, color: colors.muted),
+                          if (line.edited)
+                            Tooltip(
+                              message: 'Corrigée dans l’app',
+                              child: Icon(Icons.edit_note, size: 16, color: colors.info),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                if (widget.editing) _editor(context) else _text(context),
-              ],
+                  if (widget.editing) _editor(context) else _text(context),
+                ],
+              ),
             ),
-          ),
-          if (!widget.editing && compact)
-            PopupMenuButton<VoidCallback>(
-              tooltip: 'Actions sur la réplique',
-              iconSize: 18,
-              onSelected: (run) => run(),
-              itemBuilder: (_) => [
-                PopupMenuItem(value: widget.onEdit, child: const Text('Corriger')),
-                PopupMenuItem(value: widget.onDelete, child: const Text('Supprimer')),
-              ],
-            )
-          else if (!widget.editing) ...[
-            IconButton(
-              tooltip: 'Corriger la réplique',
-              visualDensity: VisualDensity.compact,
-              iconSize: 18,
-              onPressed: widget.onEdit,
-              icon: const Icon(Icons.edit_outlined),
-            ),
-            IconButton(
-              tooltip: 'Supprimer la réplique',
-              visualDensity: VisualDensity.compact,
-              iconSize: 18,
-              onPressed: widget.onDelete,
-              icon: const Icon(Icons.delete_outline),
-            ),
+            if (!widget.editing && compact)
+              PopupMenuButton<VoidCallback>(
+                tooltip: 'Actions sur la réplique',
+                iconSize: 18,
+                onSelected: (run) => run(),
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: widget.onEdit, child: const Text('Corriger')),
+                  PopupMenuItem(value: widget.onDelete, child: const Text('Supprimer')),
+                ],
+              )
+            else if (!widget.editing) ...[
+              IconButton(
+                tooltip: 'Corriger la réplique',
+                visualDensity: VisualDensity.compact,
+                iconSize: 18,
+                onPressed: widget.onEdit,
+                icon: const Icon(Icons.edit_outlined),
+              ),
+              IconButton(
+                tooltip: 'Supprimer la réplique',
+                visualDensity: VisualDensity.compact,
+                iconSize: 18,
+                onPressed: widget.onDelete,
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

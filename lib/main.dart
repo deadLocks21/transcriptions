@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:media_kit/media_kit.dart';
 import 'package:transcriptions/infrastructure/providers/session_providers.dart';
 import 'package:transcriptions/ui/router/app_router.dart';
 import 'package:transcriptions/ui/theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  MediaKit.ensureInitialized(); // lecture des enregistrements (mpv)
   await initializeDateFormatting('fr');
   final container = ProviderContainer();
   // Réglages et session chargés avant le premier rendu : le router sait où aller.

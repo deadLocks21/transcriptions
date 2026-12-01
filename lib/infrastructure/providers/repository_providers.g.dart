@@ -47,7 +47,7 @@ final class DioProvider extends $FunctionalProvider<Dio, Dio, Dio>
   }
 }
 
-String _$dioHash() => r'cd2b72ee011631f4b5a9efacda4a48dc9b2a0cce';
+String _$dioHash() => r'7260aa4ef05c9e6b868e8d05f5e2e0d151564191';
 
 /// `memory` → données de démo en mémoire, sinon l'API.
 
@@ -94,7 +94,7 @@ final class CallsRepositoryProvider
   }
 }
 
-String _$callsRepositoryHash() => r'5d479c8d36874d0a7491af728773d2f606ec57b5';
+String _$callsRepositoryHash() => r'd6e948260d6d9256e5292f4ccb9e6c2dfbc2591e';
 
 @ProviderFor(foldersRepository)
 final foldersRepositoryProvider = FoldersRepositoryProvider._();
@@ -141,7 +141,7 @@ final class FoldersRepositoryProvider
   }
 }
 
-String _$foldersRepositoryHash() => r'219a82a874cec45545688703f95aacb66375f101';
+String _$foldersRepositoryHash() => r'c6ea1acdf92cf68f879f056c30e11b15ad8e5956';
 
 @ProviderFor(fileSaver)
 final fileSaverProvider = FileSaverProvider._();

@@ -7,6 +7,7 @@ import 'package:transcriptions/core/domain/model/transcript.dart';
 import 'package:transcriptions/infrastructure/providers/calls_providers.dart';
 import 'package:transcriptions/infrastructure/providers/folders_providers.dart';
 import 'package:transcriptions/infrastructure/providers/repository_providers.dart';
+import 'package:transcriptions/ui/pages/call_detail/player/call_player.widget.dart';
 import 'package:transcriptions/ui/pages/call_detail/review_panel.widget.dart';
 import 'package:transcriptions/ui/pages/call_detail/transcript_section.widget.dart';
 import 'package:transcriptions/ui/theme/app_theme.dart';
@@ -86,6 +87,7 @@ class CallDetailPage extends ConsumerWidget {
               padding: const EdgeInsets.all(16),
               children: [
                 _HeaderCard(call: call),
+                if (CallPlayerCard.canShow(ref, call)) ...[const SizedBox(height: 12), CallPlayerCard(call: call)],
                 const SizedBox(height: 12),
                 if (call.status == CallStatus.failed) ...[_FailureCard(call: call), const SizedBox(height: 12)],
                 if (call.status == CallStatus.needsReview && call.diarization != null) ...[
