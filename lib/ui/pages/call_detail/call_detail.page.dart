@@ -124,7 +124,7 @@ class _HeaderCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tree = ref.watch(folderTreeProvider).value;
-    final folders = tree == null ? const <String>[] : tree.resolve(call.folderIds).map((f) => tree.pathLabel(f.id));
+    final folders = tree?.summaryLabel(call.folderIds) ?? '';
     final muted = context.appColors.muted;
     final text = Theme.of(context).textTheme;
     final facts = <(IconData, String)>[
@@ -133,7 +133,7 @@ class _HeaderCard extends ConsumerWidget {
       (call.mediaKind == MediaKind.video ? Icons.videocam_outlined : Icons.mic_none, formatBytes(call.sizeBytes)),
       (Icons.route_outlined, pipelineLabel(call.pipeline)),
       if (call.participants.isNotEmpty) (Icons.people_outline, call.participants.join(', ')),
-      if (folders.isNotEmpty) (Icons.folder_outlined, folders.join(' · ')),
+      if (folders.isNotEmpty) (Icons.folder_outlined, folders),
     ];
     return Card(
       child: Padding(

@@ -89,6 +89,28 @@ class FolderTree {
   /// Nombre d'appels rangés dans [folderId] ou ses sous-dossiers (chacun compté une fois).
   int callCount(String folderId, Iterable<Call> calls) => calls.where((c) => contains(folderId, c)).length;
 
+  /// Dossiers de [ids] en un libellé compact : la partie commune d'un même dossier
+  /// racine n'est écrite qu'une fois. « Clients : Acme / Kick-off, Beta · Équipe ».
+  /// Chaque dossier garde au moins son propre nom après le « : ».
+  String summaryLabel(Iterable<String> ids) {
+    final groups = <String, List<List<Folder>>>{};
+    for (final f in resolve(ids)) {
+      final p = path(f.id);
+      (groups[p.first.id] ??= []).add(p);
+    }
+    String names(Iterable<Folder> folders) => folders.map((f) => f.name).join(' / ');
+    return groups.values.map((paths) {
+      if (paths.length == 1) return names(paths.single);
+      final shortest = paths.map((p) => p.length).reduce((a, b) => a < b ? a : b);
+      var common = 0;
+      while (common < shortest - 1 && paths.every((p) => p[common].id == paths.first[common].id)) {
+        common++;
+      }
+      if (common == 0) return paths.map(names).join(' · ');
+      return '${names(paths.first.take(common))} : ${paths.map((p) => names(p.skip(common))).join(', ')}';
+    }).join(' · ');
+  }
+
   /// Noms des dossiers de l'appel (pour la recherche libre).
   List<String> namesOf(Call call) => resolve(call.folderIds).map((f) => f.name).toList();
 }

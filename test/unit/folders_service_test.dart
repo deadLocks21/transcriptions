@@ -75,4 +75,28 @@ void main() {
     expect(cleanFolderName('  Clients   2026 '), 'Clients 2026');
     expect(folderKey('Équipe  Produit'), folderKey('equipe produit'));
   });
+
+  test('libellé compact : partie commune écrite une fois par dossier racine', () {
+    final tree = FolderTree(const [
+      Folder(id: 'lcf', name: 'Le Coteau Fleuri'),
+      Folder(id: 'coord', name: 'Coordination', parentId: 'lcf'),
+      Folder(id: 'ses', name: 'SES', parentId: 'coord'),
+      Folder(id: 'sej', name: 'Séjours', parentId: 'lcf'),
+      Folder(id: 'hiver', name: 'Camp d’hiver', parentId: 'sej'),
+      Folder(id: 'printemps', name: 'Camp de printemps', parentId: 'sej'),
+      Folder(id: 'equipe', name: 'Équipe'),
+    ]);
+    expect(tree.summaryLabel(['ses']), 'Le Coteau Fleuri / Coordination / SES');
+    expect(
+      tree.summaryLabel(['printemps', 'ses']),
+      'Le Coteau Fleuri : Coordination / SES, Séjours / Camp de printemps',
+    );
+    expect(tree.summaryLabel(['hiver', 'printemps']), 'Le Coteau Fleuri / Séjours : Camp de printemps, Camp d’hiver');
+    // Un dossier et son sous-dossier : chacun garde son nom.
+    expect(tree.summaryLabel(['sej', 'printemps']), 'Le Coteau Fleuri : Séjours, Séjours / Camp de printemps');
+    // Racine elle-même cochée : pas de partie commune possible.
+    expect(tree.summaryLabel(['lcf', 'ses']), 'Le Coteau Fleuri · Le Coteau Fleuri / Coordination / SES');
+    expect(tree.summaryLabel(['equipe', 'hiver', 'inconnu']), 'Équipe · Le Coteau Fleuri / Séjours / Camp d’hiver');
+    expect(tree.summaryLabel(const []), '');
+  });
 }

@@ -407,7 +407,7 @@ class _CallTile extends StatelessWidget {
       formatBytes(call.sizeBytes),
       if (call.status == CallStatus.processing && step != null) stepLabel(step),
     ].join(' · ');
-    final folders = tree.resolve(call.folderIds).map((f) => tree.pathLabel(f.id)).toList();
+    final folders = tree.summaryLabel(call.folderIds);
     Widget line(IconData icon, String text) => Row(
           children: [
             Icon(icon, size: 14, color: muted),
@@ -434,7 +434,7 @@ class _CallTile extends StatelessWidget {
         children: [
           Text(subtitle, style: TextStyle(color: muted)),
           if (call.participants.isNotEmpty) line(Icons.people_outline, call.participants.join(', ')),
-          if (folders.isNotEmpty) line(Icons.folder_outlined, folders.join(' · ')),
+          if (folders.isNotEmpty) line(Icons.folder_outlined, folders),
         ],
       ),
       trailing: Row(
