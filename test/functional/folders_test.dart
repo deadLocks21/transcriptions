@@ -177,6 +177,22 @@ void main() {
 
     await tester.tap(find.byTooltip('Dossiers'));
     await _settle(tester);
+    bool? checked(String name) => tester.widget<CheckboxListTile>(find.widgetWithText(CheckboxListTile, name)).value;
+    // Parent d'un dossier coché : tiret, sans être affecté.
+    expect(checked('Entretiens utilisateurs'), isTrue);
+    expect(checked('Clients'), isNull);
+    expect(checked('Équipe'), isFalse);
+
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Entretiens utilisateurs'));
+    await tester.pump();
+    expect(checked('Clients'), isFalse);
+    // Clic sur un tiret : le parent est coché lui-même.
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Entretiens utilisateurs'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Clients'));
+    await tester.pump();
+    expect(checked('Clients'), isTrue);
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Clients'));
     await tester.tap(find.widgetWithText(CheckboxListTile, 'Entretiens utilisateurs'));
     await tester.tap(find.widgetWithText(CheckboxListTile, 'Équipe'));
     await tester.pump();

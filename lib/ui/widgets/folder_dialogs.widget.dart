@@ -244,10 +244,19 @@ class _CallFoldersDialogState extends ConsumerState<CallFoldersDialog> {
                 dense: true,
                 controlAffinity: ListTileControlAffinity.leading,
                 contentPadding: EdgeInsets.only(left: 16 + depth * 24.0, right: 24),
-                value: _selected!.contains(folder.id),
+                // Tiret : un sous-dossier est coché (repère visuel, le parent n'est pas affecté).
+                tristate: true,
+                value: _selected!.contains(folder.id)
+                    ? true
+                    : tree.selfAndDescendants(folder.id).any(_selected!.contains)
+                    ? null
+                    : false,
+                // Clic sur un tiret : coche le dossier lui-même.
                 onChanged: _saving
                     ? null
-                    : (on) => setState(() => on == true ? _selected!.add(folder.id) : _selected!.remove(folder.id)),
+                    : (_) => setState(
+                        () => _selected!.contains(folder.id) ? _selected!.remove(folder.id) : _selected!.add(folder.id),
+                      ),
                 title: Text(folder.name),
               ),
           ],
