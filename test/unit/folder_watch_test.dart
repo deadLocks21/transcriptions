@@ -93,4 +93,20 @@ void main() {
     expect(await watch().addFolder(), isFalse);
     expect(state().folders, isEmpty);
   });
+
+  test('fichier d’un envoi incomplet : retrouvé par nom et taille, dossier inaccessible passé', () async {
+    source.nextPick = const WatchedFolder(id: 'casse', label: 'Ancien', ref: 'x');
+    await watch().addFolder();
+    source.nextPick = const WatchedFolder(id: 'rec', label: '~/Movies', ref: 'bookmark');
+    await watch().addFolder();
+    source.broken.add('casse');
+    source.put('rec', 'appel.mov', now, size: 2048);
+
+    final found = await watch().findRecording('appel.mov', 2048);
+    expect(found?.folder.label, '~/Movies');
+    expect(found?.file.size, 2048);
+
+    expect(await watch().findRecording('appel.mov', 1024), isNull, reason: 'même nom, autre contenu');
+    expect(await watch().findRecording('autre.mov', 2048), isNull);
+  });
 }

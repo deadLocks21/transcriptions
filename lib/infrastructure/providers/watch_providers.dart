@@ -108,6 +108,23 @@ class FolderWatch extends _$FolderWatch {
     );
   }
 
+  /// Retrouve dans les dossiers suivis le fichier d'origine d'un appel (même nom,
+  /// même taille) ; null s'il n'y est pas. Un dossier inaccessible est passé.
+  Future<PendingRecording?> findRecording(String name, int size) async {
+    if (!_source.supported) return null;
+    final folders = (await future).folders;
+    for (final folder in folders) {
+      try {
+        for (final r in await _source.scan(folder)) {
+          if (r.name == name && r.size == size) return PendingRecording(folder, r, _source.open(folder, r));
+        }
+      } catch (_) {
+        continue;
+      }
+    }
+    return null;
+  }
+
   /// Un passage sur tous les dossiers.
   Future<void> scan() async {
     if (_scanning || !_source.supported || !ref.mounted) return;

@@ -6,6 +6,25 @@ import 'package:flutter/material.dart';
 import 'package:transcriptions/infrastructure/files/xfile_media_file.dart';
 import 'package:transcriptions/ui/theme/app_theme.dart';
 
+/// Sélecteur de fichiers audio/vidéo ; liste vide si l'utilisateur annule.
+Future<List<XFile>> pickMediaFiles({bool allowMultiple = true}) async {
+  final result = await FilePicker.platform.pickFiles(
+    allowMultiple: allowMultiple,
+    type: FileType.custom,
+    allowedExtensions: mediaExtensions,
+    // Web : octets en mémoire ; ailleurs : lecture en flux depuis le chemin.
+    withData: kIsWeb,
+  );
+  if (result == null) return const [];
+  return <XFile>[
+    for (final f in result.files)
+      if (kIsWeb && f.bytes != null)
+        XFile.fromData(f.bytes!, name: f.name, length: f.size, mimeType: mimeTypeFor(f.name))
+      else if (f.path != null)
+        XFile(f.path!, name: f.name, length: f.size, mimeType: mimeTypeFor(f.name)),
+  ];
+}
+
 /// Zone de dépôt (glisser-déposer) + bouton de sélection de fichiers.
 class DropZone extends StatefulWidget {
   final void Function(List<XFile> files) onFiles;
@@ -21,21 +40,7 @@ class _DropZoneState extends State<DropZone> {
   bool _hovering = false;
 
   Future<void> _pick() async {
-    final result = await FilePicker.platform.pickFiles(
-      allowMultiple: true,
-      type: FileType.custom,
-      allowedExtensions: mediaExtensions,
-      // Web : octets en mémoire ; ailleurs : lecture en flux depuis le chemin.
-      withData: kIsWeb,
-    );
-    if (result == null) return;
-    final files = <XFile>[
-      for (final f in result.files)
-        if (kIsWeb && f.bytes != null)
-          XFile.fromData(f.bytes!, name: f.name, length: f.size, mimeType: mimeTypeFor(f.name))
-        else if (f.path != null)
-          XFile(f.path!, name: f.name, length: f.size, mimeType: mimeTypeFor(f.name)),
-    ];
+    final files = await pickMediaFiles();
     if (files.isNotEmpty) widget.onFiles(files);
   }
 

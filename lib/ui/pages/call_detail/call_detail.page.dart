@@ -4,14 +4,19 @@ import 'package:go_router/go_router.dart';
 import 'package:transcriptions/core/domain/model/call.dart';
 import 'package:transcriptions/core/domain/model/diarization.dart';
 import 'package:transcriptions/core/domain/model/transcript.dart';
+import 'package:transcriptions/core/domain/model/upload.dart';
+import 'package:transcriptions/infrastructure/files/xfile_media_file.dart';
 import 'package:transcriptions/infrastructure/providers/calls_providers.dart';
 import 'package:transcriptions/infrastructure/providers/folders_providers.dart';
 import 'package:transcriptions/infrastructure/providers/repository_providers.dart';
+import 'package:transcriptions/infrastructure/providers/uploads_providers.dart';
+import 'package:transcriptions/infrastructure/providers/watch_providers.dart';
 import 'package:transcriptions/ui/pages/call_detail/player/call_player.widget.dart';
 import 'package:transcriptions/ui/pages/call_detail/review_panel.widget.dart';
 import 'package:transcriptions/ui/pages/call_detail/transcript_section.widget.dart';
 import 'package:transcriptions/ui/theme/app_theme.dart';
 import 'package:transcriptions/ui/utils/format.dart';
+import 'package:transcriptions/ui/widgets/drop_zone.widget.dart';
 import 'package:transcriptions/ui/widgets/folder_dialogs.widget.dart';
 import 'package:transcriptions/ui/widgets/participants_dialog.widget.dart';
 import 'package:transcriptions/ui/widgets/rename_call_dialog.widget.dart';
@@ -90,6 +95,10 @@ class CallDetailPage extends ConsumerWidget {
                 if (CallPlayerCard.canShow(ref, call)) ...[const SizedBox(height: 12), CallPlayerCard(call: call)],
                 const SizedBox(height: 12),
                 if (call.status == CallStatus.failed) ...[_FailureCard(call: call), const SizedBox(height: 12)],
+                if (call.status == CallStatus.awaitingUpload) ...[
+                  _IncompleteUploadCard(call: call),
+                  const SizedBox(height: 12),
+                ],
                 if (call.status == CallStatus.needsReview && call.diarization != null) ...[
                   ReviewPanel(call: call, report: call.diarization!),
                   const SizedBox(height: 12),
@@ -195,6 +204,121 @@ class _HeaderCard extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Fichier jamais reçu en entier par le serveur : on peut le renvoyer (même
+/// fichier, même taille) sans recréer l'appel.
+class _IncompleteUploadCard extends ConsumerStatefulWidget {
+  final Call call;
+
+  const _IncompleteUploadCard({required this.call});
+
+  @override
+  ConsumerState<_IncompleteUploadCard> createState() => _IncompleteUploadCardState();
+}
+
+class _IncompleteUploadCardState extends ConsumerState<_IncompleteUploadCard> {
+  /// Fichier d'origine retrouvé dans un dossier suivi : renvoi en un clic.
+  late final Future<PendingRecording?> _watched = ref
+      .read(folderWatchProvider.notifier)
+      .findRecording(widget.call.originalFilename, widget.call.sizeBytes)
+      .catchError((Object _) => null);
+
+  Call get call => widget.call;
+
+  Future<void> _resendWatched(PendingRecording found) =>
+      ref.read(uploadsControllerProvider.notifier).resend(call, found.file);
+
+  Future<void> _pickAndResend() async {
+    final picked = await pickMediaFiles(allowMultiple: false);
+    if (picked.isEmpty) return;
+    final file = await XFileMediaFile.from(picked.single);
+    if (file.size != call.sizeBytes) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Ce n’est pas le même fichier (${formatBytes(file.size)} au lieu de ${formatBytes(call.sizeBytes)}). '
+            'Choisissez « ${call.originalFilename} ».',
+          ),
+        ),
+      );
+      return;
+    }
+    await ref.read(uploadsControllerProvider.notifier).resend(call, file);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final task = ref.watch(uploadsControllerProvider).where((t) => t.callId == call.id).lastOrNull;
+    final muted = context.appColors.muted;
+    if (task != null && task.phase == UploadPhase.uploading) {
+      return Card(
+        child: ListTile(
+          leading: const Icon(Icons.cloud_upload_outlined),
+          title: Text('Envoi en cours… ${(task.fraction * 100).round()} %'),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: LinearProgressIndicator(value: task.fraction),
+          ),
+        ),
+      );
+    }
+    final failed = task?.phase == UploadPhase.failed ? task!.error : null;
+    return FutureBuilder<PendingRecording?>(
+      future: _watched,
+      builder: (context, snapshot) {
+        final found = snapshot.data;
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(0, 4, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                ListTile(
+                  leading: Icon(Icons.cloud_off, color: muted),
+                  title: const Text('Le fichier n’a pas été reçu en entier'),
+                  subtitle: Text(
+                    failed != null
+                        ? 'Nouvel échec : $failed'
+                        : found != null
+                        ? '« ${call.originalFilename} » est toujours dans ${found.folder.label} : il peut être renvoyé tel quel.'
+                        : 'Renvoyez « ${call.originalFilename} » (${formatBytes(call.sizeBytes)}) pour lancer le traitement.',
+                  ),
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.end,
+                  children: [
+                    if (found != null)
+                      FilledButton.icon(
+                        key: const Key('resendWatchedButton'),
+                        onPressed: () => _resendWatched(found),
+                        icon: const Icon(Icons.replay),
+                        label: const Text('Relancer l’envoi'),
+                      ),
+                    if (found != null)
+                      OutlinedButton(
+                        key: const Key('resendFileButton'),
+                        onPressed: _pickAndResend,
+                        child: const Text('Choisir un autre fichier'),
+                      )
+                    else
+                      FilledButton.tonal(
+                        key: const Key('resendFileButton'),
+                        onPressed: _pickAndResend,
+                        child: const Text('Renvoyer le fichier'),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

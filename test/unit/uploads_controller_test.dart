@@ -34,11 +34,13 @@ class _BytesFile implements MediaFile {
 void main() {
   test("un envoi pendant que la liste des appels est affichée aboutit (pas de dépendance circulaire)", () async {
     final repo = InMemoryCallsRepository(seed: false, processingDelay: const Duration(milliseconds: 10));
-    final container = ProviderContainer(overrides: [
-      settingsRepositoryProvider.overrideWithValue(InMemorySettingsRepository(const ApiSettings(baseUrl: 'memory'))),
-      sessionRepositoryProvider.overrideWithValue(demoSessionRepository()),
-      callsRepositoryProvider.overrideWithValue(repo),
-    ]);
+    final container = ProviderContainer(
+      overrides: [
+        settingsRepositoryProvider.overrideWithValue(InMemorySettingsRepository(const ApiSettings(baseUrl: 'memory'))),
+        sessionRepositoryProvider.overrideWithValue(demoSessionRepository()),
+        callsRepositoryProvider.overrideWithValue(repo),
+      ],
+    );
     addTearDown(container.dispose);
     await bootstrap(container);
 
@@ -48,10 +50,9 @@ void main() {
     await container.read(callsProvider.future);
 
     final uploads = container.read(uploadsControllerProvider.notifier);
-    final done = uploads.start(UploadRequest(
-      file: _BytesFile('2026-11-25 20-20-26.mov', List.filled(2048, 7)),
-      source: SourceHint.auto,
-    ));
+    final done = uploads.start(
+      UploadRequest(file: _BytesFile('2026-11-25 20-20-26.mov', List.filled(2048, 7)), source: SourceHint.auto),
+    );
     // Pendant l'envoi, la tâche est visible et sans erreur.
     final during = container.read(uploadsControllerProvider);
     expect(during.single.error, isNull);
@@ -61,5 +62,52 @@ void main() {
     expect(calls.single.originalFilename, '2026-11-25 20-20-26.mov');
     final tasks = container.read(uploadsControllerProvider);
     expect(tasks.where((t) => t.phase == UploadPhase.failed), isEmpty, reason: tasks.map((t) => t.error).join('\n'));
+  });
+
+  group('renvoi du fichier d’un envoi incomplet', () {
+    late InMemoryCallsRepository repo;
+    late ProviderContainer container;
+
+    setUp(() async {
+      repo = InMemoryCallsRepository(seed: false, processingDelay: const Duration(milliseconds: 10));
+      container = ProviderContainer(
+        overrides: [
+          settingsRepositoryProvider.overrideWithValue(
+            InMemorySettingsRepository(const ApiSettings(baseUrl: 'memory')),
+          ),
+          sessionRepositoryProvider.overrideWithValue(demoSessionRepository()),
+          callsRepositoryProvider.overrideWithValue(repo),
+        ],
+      );
+      addTearDown(container.dispose);
+      await bootstrap(container);
+    });
+
+    // Appel déclaré dont le fichier n'est jamais arrivé (envoi coupé).
+    Future<Call> incomplete() => repo.create(UploadRequest(file: _BytesFile('appel.mov', List.filled(2048, 7))));
+
+    test('le même fichier relance le traitement', () async {
+      final call = await incomplete();
+      await container
+          .read(uploadsControllerProvider.notifier)
+          .resend(call, _BytesFile('appel.mov', List.filled(2048, 7)));
+
+      expect((await repo.get(call.id)).status, isNot(CallStatus.awaitingUpload));
+      final tasks = container.read(uploadsControllerProvider);
+      expect(tasks.where((t) => t.phase == UploadPhase.failed), isEmpty, reason: tasks.map((t) => t.error).join('\n'));
+    });
+
+    test('un fichier d’une autre taille est refusé sans rien envoyer', () async {
+      final call = await incomplete();
+      await container
+          .read(uploadsControllerProvider.notifier)
+          .resend(call, _BytesFile('autre.mov', List.filled(1024, 7)));
+
+      expect((await repo.get(call.id)).status, CallStatus.awaitingUpload);
+      final task = container.read(uploadsControllerProvider).single;
+      expect(task.phase, UploadPhase.failed);
+      expect(task.callId, call.id);
+      expect(task.error, contains('ne correspond pas'));
+    });
   });
 }
