@@ -29,8 +29,16 @@ Duration? retryUntilServerBack(int retryCount, Object error) {
 }
 
 /// Rafraîchit le provider après [delay] (suivi du traitement serveur).
+///
+/// Appelé après un `await` : si le provider a été invalidé entre-temps (fin
+/// d'envoi, rafraîchissement manuel), ce `ref` est périmé et son `onDispose` a
+/// déjà été joué — le minuteur ne serait jamais annulé. On vérifie donc
+/// `ref.mounted` à la pose et au déclenchement.
 void _refreshIn(Ref ref, Duration delay) {
-  final timer = Timer(delay, ref.invalidateSelf);
+  if (!ref.mounted) return;
+  final timer = Timer(delay, () {
+    if (ref.mounted) ref.invalidateSelf();
+  });
   ref.onDispose(timer.cancel);
 }
 
