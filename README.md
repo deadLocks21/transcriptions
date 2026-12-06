@@ -56,7 +56,7 @@ Même architecture que `kidflix`, `songbook`, `motorz` et `lecoteaufleuri`. Comm
      `pubspec.yaml`, commite `chore(release): X.Y.Z` (changelog dans le corps) et pousse le tag
      `vX.Y.Z` ;
    - `mirror-to-github` (stage `.post`) repousse branches et tags vers le miroir
-     [`deadLocks21/transcriptions-app`](https://github.com/deadLocks21/transcriptions-app).
+     [`deadLocks21/transcriptions`](https://github.com/deadLocks21/transcriptions).
 2. **GitHub Actions** (`.github/workflows/release.yml`), sur le tag `v*` mirroré :
    - `prepare` : version lue dans le tag ; refus de continuer sans `API_BASE_URL` en HTTPS ;
    - builds signés iOS, Android, macOS, Windows et Linux ;
@@ -78,9 +78,9 @@ Les textes « What's New » de TestFlight sont dans `release_notes.json`
 | Variable | Contenu |
 |---|---|
 | `GITLAB_TOKEN` | Project Access Token (`deadLocks21-transcriptions1/app`, Settings → Access Tokens), scope `write_repository`, rôle Maintainer (masqué) — pousse le commit de release et le tag. Si `main` ou les tags `v*` sont protégés, autoriser ce rôle à y pousser. |
-| `GITHUB_TOKEN` | PAT GitHub (masqué) avec écriture sur `deadLocks21/transcriptions-app` |
+| `GITHUB_TOKEN` | PAT GitHub (masqué) avec écriture sur `deadLocks21/transcriptions` |
 
-**GitHub** (`deadLocks21/transcriptions-app`) — Settings → Secrets and variables → Actions :
+**GitHub** (`deadLocks21/transcriptions`) — Settings → Secrets and variables → Actions :
 
 | Secret | Contenu |
 |---|---|

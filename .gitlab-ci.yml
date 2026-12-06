@@ -30,13 +30,13 @@
 #     `write_repository` et rôle `Maintainer` (Settings → Access Tokens).
 #   - Variable CI/CD `GITHUB_TOKEN` (masquée) : PAT GitHub avec droit
 #     d'écriture sur le dépôt miroir — classic avec scope `repo`, ou
-#     fine-grained avec `Contents: read & write` sur deadLocks21/transcriptions-app.
+#     fine-grained avec `Contents: read & write` sur deadLocks21/transcriptions.
 #   - Si la branche `main` est protégée : ajouter le bot/token aux
 #     utilisateurs autorisés à push + autoriser le push de tags `v*`
 #     (Settings → Repository → Protected branches / Protected tags).
 
 variables:
-  GITHUB_MIRROR_URL: "https://github.com/deadLocks21/transcriptions-app.git"
+  GITHUB_MIRROR_URL: "https://github.com/deadLocks21/transcriptions.git"
 
 stages:
   - release

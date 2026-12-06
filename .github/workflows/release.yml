@@ -64,10 +64,7 @@ env:
   BUNDLE_ID: "fr.dtfh.transcriptions"
   # Apple ID de l'app dans App Store Connect : une seule fiche iOS + macOS
   # (Universal Purchase, même bundle). Public, d'où sa place ici.
-  # TODO : remplacer par l'Apple ID de l'app une fois créée dans App Store
-  # Connect — tant qu'il manque, build-ios / build-macos échouent (et le gate
-  # bloque toute release).
-  APP_STORE_APPLE_ID: ""
+  APP_STORE_APPLE_ID: "6843773020"
   # Origine de l'API de prod (variable GitHub, ex. https://api.example.org),
   # injectée dans chaque build par --dart-define. Sans elle, l'app publiée
   # n'aurait aucun serveur par défaut (URL à saisir dans l'écran de
