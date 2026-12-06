@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:transcriptions/core/domain/model/folder.dart';
 import 'package:transcriptions/core/domain/model/server_info.dart';
 import 'package:transcriptions/infrastructure/memory/in_memory_calls_repository.dart';
 import 'package:transcriptions/infrastructure/memory/in_memory_folders_repository.dart';
@@ -258,6 +259,44 @@ void main() {
     await tester.tap(find.byTooltip('Retirer le filtre'));
     await _settle(tester);
     expect(find.text(_camille), findsOneWidget);
+    await _teardown(tester, container);
+  });
+
+  testWidgets('partager un dossier, et quitter un dossier partagé avec soi', (tester) async {
+    final folders = InMemoryFoldersRepository()
+      ..seedFolder(const Folder(id: 'shared-acme', name: 'Acme (Alice)', isOwner: false, ownerName: 'Alice Martin'));
+    final container = await _pump(tester, InMemoryCallsRepository(), folders);
+    await tester.tap(find.byTooltip('Réglages'));
+    await _settle(tester);
+
+    // Partager « Équipe » par numéro de mobile.
+    await _folderAction(tester, 'Équipe', 'Partager…');
+    expect(find.text('Partager « Équipe »'), findsOneWidget);
+    expect(find.text('Partagé avec personne pour l’instant.'), findsOneWidget);
+    await tester.enterText(_dialogField, '06 12');
+    await tester.tap(find.widgetWithText(FilledButton, 'Partager'));
+    await _settle(tester);
+    expect(find.text('Numéro de mobile français attendu (06 ou 07).'), findsOneWidget);
+    await tester.enterText(_dialogField, '06 22 22 22 22');
+    await tester.tap(find.widgetWithText(FilledButton, 'Partager'));
+    await _settle(tester);
+    expect(find.byTooltip('Retirer le partage'), findsOneWidget);
+    expect((await folders.shares(InMemoryFoldersRepository.demoTeam)).single.phoneNumber, '+33622222222');
+    await tester.tap(find.text('Fermer'));
+    await _settle(tester);
+    expect(find.textContaining('partagé avec 1 personne'), findsOneWidget);
+
+    // Dossier partagé avec le compte : lecture seule, seule action « Quitter ».
+    expect(find.textContaining('partagé par Alice Martin, lecture seule'), findsOneWidget);
+    await tester.tap(find.byTooltip('Actions sur Acme (Alice)'));
+    await _settle(tester);
+    expect(find.text('Renommer…'), findsNothing);
+    expect(find.text('Partager…'), findsNothing);
+    await tester.tap(find.text('Quitter le partage…'));
+    await _settle(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Quitter'));
+    await _settle(tester);
+    expect(find.text('Acme (Alice)'), findsNothing);
     await _teardown(tester, container);
   });
 }

@@ -52,6 +52,7 @@ Call callFromJson(Map<String, dynamic> j) {
     sourceHint: _enumByName(SourceHint.values, j['source_hint'] as String?, SourceHint.auto),
     participants: _list(j['participants']).whereType<String>().toList(),
     folderIds: _list(j['folder_ids']).whereType<String>().toList(),
+    isOwner: (j['role'] as String? ?? 'owner') == 'owner',
     recordedAt: _date(j['recorded_at']),
     status: _enumByName(CallStatus.values, j['status'] as String?, CallStatus.queued),
     currentStep: _enumOrNull(CallStep.values, j['current_step'] as String?),
@@ -184,4 +185,17 @@ Folder folderFromJson(Map<String, dynamic> j) =>
   name: j['name'] as String? ?? '',
   parentId: j['parent_id'] as String?,
   archived: j['archived_at'] != null,
+  // Serveur d'avant le partage : tout est au compte connecté.
+  isOwner: (j['role'] as String? ?? 'owner') == 'owner',
+  ownerName: switch (j['owner']) {
+    final Map<dynamic, dynamic> o => '${o['first_name'] ?? ''} ${o['last_name'] ?? ''}'.trim(),
+    _ => null,
+  },
+  sharedWith: (j['shared_with'] as num?)?.toInt() ?? 0,
+);
+
+FolderShare folderShareFromJson(Map<String, dynamic> j) => FolderShare(
+  userId: j['user_id'] as String,
+  name: '${j['first_name'] ?? ''} ${j['last_name'] ?? ''}'.trim(),
+  phoneNumber: j['phone_number'] as String? ?? '',
 );

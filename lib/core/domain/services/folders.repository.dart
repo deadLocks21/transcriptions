@@ -16,4 +16,14 @@ abstract interface class FoldersRepository {
 
   /// Supprime le dossier et ses sous-dossiers ; les appels restent, seul le rangement disparaît.
   Future<void> delete(String id);
+
+  /// Comptes avec qui le dossier est partagé (propriétaire seulement).
+  Future<List<FolderShare>> shares(String id);
+
+  /// Partage en lecture (dossier, sous-dossiers et leurs appels) avec le compte
+  /// de ce mobile (E.164) ; renvoie la liste à jour.
+  Future<List<FolderShare>> share(String id, String phoneNumber);
+
+  /// Retire le partage avec [userId] ; un invité passe son propre identifiant pour quitter le dossier.
+  Future<void> unshare(String id, String userId);
 }

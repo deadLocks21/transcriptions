@@ -94,13 +94,16 @@ class _TranscriptPendingState extends ConsumerState<_TranscriptPending> {
                 ],
               ),
             ),
-            const SizedBox(width: 12),
-            OutlinedButton(
-              onPressed: _checking ? null : _check,
-              child: _checking
-                  ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Text('Vérifier maintenant'),
-            ),
+            // Vérifier relance la récupération côté serveur : propriétaire seulement.
+            if (widget.call.isOwner) ...[
+              const SizedBox(width: 12),
+              OutlinedButton(
+                onPressed: _checking ? null : _check,
+                child: _checking
+                    ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('Vérifier maintenant'),
+              ),
+            ],
           ],
         ),
       ),
@@ -250,13 +253,14 @@ class _TranscriptEditorState extends ConsumerState<TranscriptEditor> {
                   tooltip: 'Plus d’actions',
                   onSelected: (run) => run(),
                   itemBuilder: (_) => [
-                    PopupMenuItem(
-                      value: () => showVoiceNamesDialog(context, widget.call, t, _apply),
-                      child: const ListTile(
-                        leading: Icon(Icons.record_voice_over_outlined),
-                        title: Text('Nommer les voix…'),
+                    if (widget.call.isOwner)
+                      PopupMenuItem(
+                        value: () => showVoiceNamesDialog(context, widget.call, t, _apply),
+                        child: const ListTile(
+                          leading: Icon(Icons.record_voice_over_outlined),
+                          title: Text('Nommer les voix…'),
+                        ),
                       ),
-                    ),
                     PopupMenuItem(
                       value: _downloadVtt,
                       enabled: !_downloading,
@@ -265,7 +269,7 @@ class _TranscriptEditorState extends ConsumerState<TranscriptEditor> {
                         title: Text('Télécharger les sous-titres (.vtt)'),
                       ),
                     ),
-                    if (widget.call.dovetailUrl != null)
+                    if (widget.call.dovetailUrl != null && widget.call.isOwner)
                       PopupMenuItem(
                         value: () => _reload(t),
                         child: const ListTile(leading: Icon(Icons.refresh), title: Text('Recharger depuis Dovetail…')),
@@ -530,6 +534,7 @@ class _LineTileState extends State<_LineTile> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   PopupMenuButton<String>(
+                    enabled: widget.call.isOwner,
                     tooltip: 'Changer l’intervenant de cette réplique',
                     onSelected: _pickSpeaker,
                     itemBuilder: (_) => [
@@ -550,7 +555,7 @@ class _LineTileState extends State<_LineTile> {
                               style: const TextStyle(fontWeight: FontWeight.w700),
                             ),
                           ),
-                          Icon(Icons.arrow_drop_down, size: 18, color: colors.muted),
+                          if (widget.call.isOwner) Icon(Icons.arrow_drop_down, size: 18, color: colors.muted),
                           if (line.edited)
                             Tooltip(
                               message: 'Corrigée dans l’app',
@@ -564,7 +569,10 @@ class _LineTileState extends State<_LineTile> {
                 ],
               ),
             ),
-            if (!widget.editing && compact)
+            // Appel partagé avec le compte : lecture seule.
+            if (!widget.call.isOwner)
+              const SizedBox.shrink()
+            else if (!widget.editing && compact)
               PopupMenuButton<VoidCallback>(
                 tooltip: 'Actions sur la réplique',
                 iconSize: 18,
@@ -597,7 +605,7 @@ class _LineTileState extends State<_LineTile> {
   }
 
   Widget _text(BuildContext context) => InkWell(
-    onTap: widget.onEdit,
+    onTap: widget.call.isOwner ? widget.onEdit : null,
     child: Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(widget.line.text)),
   );
 

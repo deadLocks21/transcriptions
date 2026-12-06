@@ -46,4 +46,21 @@ class DioFoldersRepository implements FoldersRepository {
   Future<void> delete(String id) => _guard(() async {
     await _dio.delete<dynamic>('/folders/$id');
   });
+
+  List<FolderShare> _shares(Response<dynamic> res) => (((res.data as Map)['shares'] as List?) ?? const [])
+      .map((e) => folderShareFromJson((e as Map).cast<String, dynamic>()))
+      .toList();
+
+  @override
+  Future<List<FolderShare>> shares(String id) =>
+      _guard(() async => _shares(await _dio.get<dynamic>('/folders/$id/shares')));
+
+  @override
+  Future<List<FolderShare>> share(String id, String phoneNumber) =>
+      _guard(() async => _shares(await _dio.post<dynamic>('/folders/$id/shares', data: {'phone_number': phoneNumber})));
+
+  @override
+  Future<void> unshare(String id, String userId) => _guard(() async {
+    await _dio.delete<dynamic>('/folders/$id/shares/$userId');
+  });
 }

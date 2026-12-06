@@ -143,4 +143,32 @@ void main() {
     ]..sort(compareByDateDesc);
     expect(calls.map((c) => c.id), ['recent', 'sans-date', 'ancien']);
   });
+
+  test('partage : rôle et propriétaire des dossiers et des appels', () {
+    final owned = folderFromJson({'id': 'f1', 'name': 'Clients', 'role': 'owner', 'shared_with': 2});
+    expect(owned.isOwner, isTrue);
+    expect(owned.sharedWith, 2);
+
+    final shared = folderFromJson({
+      'id': 'f2',
+      'name': 'Acme',
+      'parent_id': null,
+      'role': 'guest',
+      'owner': {'id': 'u1', 'first_name': 'Alice', 'last_name': 'Martin'},
+      'shared_with': 0,
+    });
+    expect(shared.isOwner, isFalse);
+    expect(shared.ownerName, 'Alice Martin');
+
+    // Serveur d'avant le partage : tout appartient au compte connecté.
+    expect(folderFromJson({'id': 'f3', 'name': 'Ancien'}).isOwner, isTrue);
+
+    final share = folderShareFromJson({
+      'user_id': 'u2',
+      'first_name': 'Bob',
+      'last_name': 'Durand',
+      'phone_number': '+33622222222',
+    });
+    expect((share.userId, share.name, share.phoneNumber), ('u2', 'Bob Durand', '+33622222222'));
+  });
 }

@@ -19,6 +19,9 @@ String folderErrorLabel(Object error) {
     'invalid_request' when e.message?.contains('itself') ?? false =>
       'Impossible de déplacer un dossier dans lui-même ou l’un de ses sous-dossiers.',
     'not_found' => 'Ce dossier n’existe plus.',
+    'forbidden' => 'Dossier partagé avec vous en lecture seule.',
+    'account_not_found' => 'Aucun compte avec ce numéro. Le compte se crée côté serveur (user:create).',
+    'invalid_phone_format' => 'Numéro de mobile français attendu (06 ou 07).',
     _ => e.toString(),
   };
 }
@@ -153,7 +156,9 @@ Future<({String? parentId})?> showMoveFolderDialog(BuildContext context, FolderT
                 shrinkWrap: true,
                 children: [
                   target('Racine', null, 0, root: true),
-                  for (final (f, depth) in tree.flatten(excludeSubtreeOf: folder.id)) target(f.name, f.id, depth + 1),
+                  // Ses propres dossiers seulement (un dossier partagé avec lui est en lecture seule).
+                  for (final (f, depth) in tree.flatten(excludeSubtreeOf: folder.id))
+                    if (f.isOwner) target(f.name, f.id, depth + 1),
                 ],
               ),
             ),
@@ -225,7 +230,7 @@ class _CallFoldersDialogState extends ConsumerState<CallFoldersDialog> {
               padding: EdgeInsets.all(24),
               child: Center(child: CircularProgressIndicator()),
             );
-    } else if (tree.isEmpty) {
+    } else if (!tree.byId.values.any((f) => f.isOwner)) {
       body = Padding(
         padding: const EdgeInsets.symmetric(horizontal: 24),
         child: Text(
@@ -240,8 +245,10 @@ class _CallFoldersDialogState extends ConsumerState<CallFoldersDialog> {
           shrinkWrap: true,
           children: [
             for (final (folder, depth) in tree.flatten())
-              // Archivés masqués, sauf s'ils mènent à un dossier déjà coché (pas de retrait silencieux).
-              if (!tree.isArchived(folder.id) || tree.selfAndDescendants(folder.id).any(_selected!.contains))
+              // Ses propres dossiers seulement ; archivés masqués, sauf s'ils mènent à un
+              // dossier déjà coché (pas de retrait silencieux).
+              if (folder.isOwner &&
+                  (!tree.isArchived(folder.id) || tree.selfAndDescendants(folder.id).any(_selected!.contains)))
               CheckboxListTile(
                 dense: true,
                 controlAffinity: ListTileControlAffinity.leading,
@@ -301,7 +308,7 @@ class _CallFoldersDialogState extends ConsumerState<CallFoldersDialog> {
         ),
         TextButton(onPressed: _saving ? null : () => Navigator.pop(context), child: const Text('Annuler')),
         FilledButton(
-          onPressed: _saving || tree == null || tree.isEmpty ? null : () => _save(tree),
+          onPressed: _saving || tree == null || !tree.byId.values.any((f) => f.isOwner) ? null : () => _save(tree),
           child: _saving
               ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
               : const Text('Enregistrer'),

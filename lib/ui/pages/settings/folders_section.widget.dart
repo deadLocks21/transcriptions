@@ -7,13 +7,17 @@ import 'package:transcriptions/infrastructure/http/auth_interceptor.dart';
 import 'package:transcriptions/infrastructure/providers/calls_providers.dart';
 import 'package:transcriptions/infrastructure/providers/folders_providers.dart';
 import 'package:transcriptions/infrastructure/providers/repository_providers.dart';
+import 'package:transcriptions/infrastructure/providers/session_providers.dart';
 import 'package:transcriptions/ui/theme/app_theme.dart';
 import 'package:transcriptions/ui/widgets/folder_dialogs.widget.dart';
+import 'package:transcriptions/ui/widgets/share_folder_dialog.widget.dart';
 
-enum _FolderAction { addChild, rename, move, archive, delete }
+enum _FolderAction { addChild, rename, move, share, archive, delete, leave }
 
 /// Gestion de l'arborescence de rangement (réglages) : créer, imbriquer,
-/// renommer, déplacer, archiver, supprimer. Rien n'est reflété sur kDrive.
+/// renommer, déplacer, partager, archiver, supprimer. Rien n'est reflété sur
+/// kDrive. Un dossier partagé avec le compte est en lecture seule : on peut
+/// seulement le quitter.
 class FoldersSection extends ConsumerWidget {
   const FoldersSection({super.key});
 
@@ -61,6 +65,32 @@ class FoldersSection extends ConsumerWidget {
         if (target == null) return;
         try {
           await repo.move(folder.id, target.parentId);
+          _refresh(ref);
+        } catch (e) {
+          messenger.showSnackBar(SnackBar(content: Text(folderErrorLabel(e))));
+        }
+      case _FolderAction.share:
+        await showShareFolderDialog(context, folder);
+      case _FolderAction.leave:
+        final userId = ref.read(currentSessionProvider)?.user.id;
+        if (userId == null) return;
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text('Quitter « ${folder.name} » ?'),
+            content: Text(
+              'Ce dossier et ses enregistrements disparaîtront de votre liste. '
+              '${folder.ownerName ?? 'Son propriétaire'} pourra vous le repartager.',
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Quitter')),
+            ],
+          ),
+        );
+        if (ok != true) return;
+        try {
+          await repo.unshare(folder.id, userId);
           _refresh(ref);
         } catch (e) {
           messenger.showSnackBar(SnackBar(content: Text(folderErrorLabel(e))));
@@ -133,7 +163,8 @@ class FoldersSection extends ConsumerWidget {
         const SizedBox(height: 4),
         Text(
           'Pour retrouver les enregistrements dans l’app : un enregistrement peut être rangé dans plusieurs '
-          'dossiers. Rien n’est créé ni déplacé sur kDrive.',
+          'dossiers. Rien n’est créé ni déplacé sur kDrive. Partager un dossier donne accès en lecture à ses '
+          'sous-dossiers et à leurs enregistrements.',
           style: TextStyle(color: colors.muted),
         ),
         const SizedBox(height: 12),
@@ -159,6 +190,8 @@ class FoldersSection extends ConsumerWidget {
                       leading: Icon(
                         tree.isArchived(folder.id)
                             ? Icons.inventory_2_outlined
+                            : !folder.isOwner || folder.sharedWith > 0
+                            ? Icons.folder_shared_outlined
                             : tree.children(folder.id).isEmpty
                             ? Icons.folder_outlined
                             : Icons.folder_copy_outlined,
@@ -168,6 +201,8 @@ class FoldersSection extends ConsumerWidget {
                       subtitle: Text(
                         [
                           _countLabel(tree.callCount(folder.id, calls)),
+                          if (!folder.isOwner) 'partagé par ${folder.ownerName ?? 'un autre compte'}, lecture seule',
+                          if (folder.sharedWith > 0) _sharedLabel(folder.sharedWith),
                           if (folder.archived) 'archivé' else if (tree.isArchived(folder.id)) 'archivé avec son parent',
                         ].join(' · '),
                         style: TextStyle(color: colors.muted),
@@ -175,36 +210,7 @@ class FoldersSection extends ConsumerWidget {
                       trailing: PopupMenuButton<_FolderAction>(
                         tooltip: 'Actions sur ${folder.name}',
                         onSelected: (action) => _onAction(context, ref, tree, folder, action, calls),
-                        itemBuilder: (_) => [
-                          const PopupMenuItem(
-                            value: _FolderAction.addChild,
-                            child: ListTile(
-                              leading: Icon(Icons.create_new_folder_outlined),
-                              title: Text('Nouveau sous-dossier…'),
-                            ),
-                          ),
-                          const PopupMenuItem(
-                            value: _FolderAction.rename,
-                            child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Renommer…')),
-                          ),
-                          const PopupMenuItem(
-                            value: _FolderAction.move,
-                            child: ListTile(leading: Icon(Icons.drive_file_move_outlined), title: Text('Déplacer…')),
-                          ),
-                          PopupMenuItem(
-                            value: _FolderAction.archive,
-                            // Archivé avec son parent : c'est le parent qu'on désarchive.
-                            enabled: folder.archived || !tree.isArchived(folder.id),
-                            child: ListTile(
-                              leading: Icon(folder.archived ? Icons.unarchive_outlined : Icons.archive_outlined),
-                              title: Text(folder.archived ? 'Désarchiver' : 'Archiver'),
-                            ),
-                          ),
-                          const PopupMenuItem(
-                            value: _FolderAction.delete,
-                            child: ListTile(leading: Icon(Icons.delete_outline), title: Text('Supprimer…')),
-                          ),
-                        ],
+                        itemBuilder: (_) => _menuItems(tree, folder),
                       ),
                     ),
                 ],
@@ -222,6 +228,53 @@ class FoldersSection extends ConsumerWidget {
     );
   }
 }
+
+/// Propriétaire : toutes les actions. Dossier partagé avec le compte : le quitter seulement.
+List<PopupMenuEntry<_FolderAction>> _menuItems(FolderTree tree, Folder folder) {
+  if (!folder.isOwner) {
+    return [
+      PopupMenuItem(
+        value: _FolderAction.leave,
+        // Partagé avec son parent : c'est le parent qu'on quitte.
+        enabled: folder.parentId == null,
+        child: const ListTile(leading: Icon(Icons.logout), title: Text('Quitter le partage…')),
+      ),
+    ];
+  }
+  return [
+    const PopupMenuItem(
+      value: _FolderAction.addChild,
+      child: ListTile(leading: Icon(Icons.create_new_folder_outlined), title: Text('Nouveau sous-dossier…')),
+    ),
+    const PopupMenuItem(
+      value: _FolderAction.rename,
+      child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Renommer…')),
+    ),
+    const PopupMenuItem(
+      value: _FolderAction.move,
+      child: ListTile(leading: Icon(Icons.drive_file_move_outlined), title: Text('Déplacer…')),
+    ),
+    const PopupMenuItem(
+      value: _FolderAction.share,
+      child: ListTile(leading: Icon(Icons.person_add_alt_outlined), title: Text('Partager…')),
+    ),
+    PopupMenuItem(
+      value: _FolderAction.archive,
+      // Archivé avec son parent : c'est le parent qu'on désarchive.
+      enabled: folder.archived || !tree.isArchived(folder.id),
+      child: ListTile(
+        leading: Icon(folder.archived ? Icons.unarchive_outlined : Icons.archive_outlined),
+        title: Text(folder.archived ? 'Désarchiver' : 'Archiver'),
+      ),
+    ),
+    const PopupMenuItem(
+      value: _FolderAction.delete,
+      child: ListTile(leading: Icon(Icons.delete_outline), title: Text('Supprimer…')),
+    ),
+  ];
+}
+
+String _sharedLabel(int n) => n == 1 ? 'partagé avec 1 personne' : 'partagé avec $n personnes';
 
 String _countLabel(int n) => switch (n) {
   0 => 'vide',

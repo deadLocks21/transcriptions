@@ -10,6 +10,7 @@ class InMemoryFoldersRepository implements FoldersRepository {
   static const demoTeam = 'demo-folder-team';
 
   final Map<String, Folder> _folders = {};
+  final Map<String, List<FolderShare>> _shares = {};
   int _seq = 0;
 
   InMemoryFoldersRepository({bool seed = true}) {
@@ -23,7 +24,16 @@ class InMemoryFoldersRepository implements FoldersRepository {
     }
   }
 
+  /// Ajoute un dossier tel quel (ex. dossier partagé par un autre compte, en test).
+  void seedFolder(Folder folder) => _folders[folder.id] = folder;
+
   Folder _get(String id) => _folders[id] ?? (throw const ApiException('not_found', status: 404));
+
+  Folder _owned(String id) {
+    final folder = _get(id);
+    if (!folder.isOwner) throw const ApiException('forbidden', status: 403);
+    return folder;
+  }
 
   String _clean(String name) {
     final clean = cleanFolderName(name);
@@ -39,12 +49,13 @@ class InMemoryFoldersRepository implements FoldersRepository {
   }
 
   @override
-  Future<List<Folder>> list() async => _folders.values.toList();
+  Future<List<Folder>> list() async =>
+      _folders.values.map((f) => f.copyWith(sharedWith: _shares[f.id]?.length ?? 0)).toList();
 
   @override
   Future<Folder> create(String name, {String? parentId}) async {
     final clean = _clean(name);
-    if (parentId != null) _get(parentId);
+    if (parentId != null) _owned(parentId);
     _checkSibling(parentId, clean);
     final folder = Folder(id: 'mem-folder-${++_seq}', name: clean, parentId: parentId);
     return _folders[folder.id] = folder;
@@ -52,7 +63,7 @@ class InMemoryFoldersRepository implements FoldersRepository {
 
   @override
   Future<Folder> rename(String id, String name) async {
-    final folder = _get(id);
+    final folder = _owned(id);
     final clean = _clean(name);
     _checkSibling(folder.parentId, clean, exceptId: id);
     return _folders[id] = folder.copyWith(name: clean);
@@ -60,9 +71,9 @@ class InMemoryFoldersRepository implements FoldersRepository {
 
   @override
   Future<Folder> move(String id, String? parentId) async {
-    final folder = _get(id);
+    final folder = _owned(id);
     if (parentId != null) {
-      _get(parentId);
+      _owned(parentId);
       if (FolderTree(_folders.values).selfAndDescendants(id).contains(parentId)) {
         throw const ApiException('invalid_request', message: 'boucle', status: 400);
       }
@@ -72,13 +83,46 @@ class InMemoryFoldersRepository implements FoldersRepository {
   }
 
   @override
-  Future<Folder> setArchived(String id, bool archived) async => _folders[id] = _get(id).copyWith(archived: archived);
+  Future<Folder> setArchived(String id, bool archived) async => _folders[id] = _owned(id).copyWith(archived: archived);
 
   @override
   Future<void> delete(String id) async {
-    _get(id);
+    _owned(id);
     for (final f in FolderTree(_folders.values).selfAndDescendants(id)) {
       _folders.remove(f);
+      _shares.remove(f);
     }
+  }
+
+  @override
+  Future<List<FolderShare>> shares(String id) async {
+    _owned(id);
+    return List.of(_shares[id] ?? const []);
+  }
+
+  /// Démo : tout mobile FR valide est accepté (pas d'annuaire des comptes).
+  @override
+  Future<List<FolderShare>> share(String id, String phoneNumber) async {
+    _owned(id);
+    if (!RegExp(r'^\+33[67]\d{8}$').hasMatch(phoneNumber)) {
+      throw const ApiException('invalid_phone_format', status: 400);
+    }
+    final list = _shares.putIfAbsent(id, () => []);
+    if (!list.any((s) => s.phoneNumber == phoneNumber)) {
+      list.add(FolderShare(userId: 'mem-user-$phoneNumber', name: phoneNumber, phoneNumber: phoneNumber));
+    }
+    return List.of(list);
+  }
+
+  @override
+  Future<void> unshare(String id, String userId) async {
+    // Invité : quitter retire le dossier (et ses sous-dossiers) de sa liste.
+    if (!_get(id).isOwner) {
+      FolderTree(_folders.values).selfAndDescendants(id).forEach(_folders.remove);
+      return;
+    }
+    final list = _shares[id];
+    if (list == null || !list.any((s) => s.userId == userId)) throw const ApiException('not_found', status: 404);
+    list.removeWhere((s) => s.userId == userId);
   }
 }

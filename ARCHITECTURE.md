@@ -37,7 +37,8 @@ UI → Application → Domain ← Infrastructure
 - **Pas de couche DTO** : les modèles du domaine sont immuables et lus directement par l'UI.
 - **Pas d'offline-first** : l'état fait foi côté serveur (le traitement y a lieu) ; l'app suit.
 - **Connexion identique** (mobile + code SMS, session liée à l'appareil), sans biométrie ni
-  inscription ; les appels et dossiers sont partagés entre tous les comptes.
+  inscription. Chacun voit ses appels et dossiers, et ceux des dossiers qu'on lui partage, en
+  lecture seule (`Folder.isOwner`, `Call.isOwner` : actions masquées).
 
 ## Règles
 

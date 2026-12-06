@@ -51,6 +51,17 @@ class CallDetailPage extends ConsumerWidget {
 
   /// Ordinateur : une icône par action ; mobile : un menu, pour laisser la place au titre.
   List<Widget> _actions(BuildContext context, WidgetRef ref, Call call) {
+    if (!call.isOwner) {
+      return [
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 12),
+          child: Tooltip(
+            message: 'Rangé dans un dossier partagé avec vous : lecture seule',
+            child: Chip(avatar: Icon(Icons.folder_shared_outlined, size: 18), label: Text('Partagé')),
+          ),
+        ),
+      ];
+    }
     final actions = <(String, IconData, VoidCallback)>[
       ('Dossiers', Icons.folder_outlined, () => showCallFoldersDialog(context, call)),
       ('Participants', Icons.people_outline, () => showParticipantsDialog(context, call)),
@@ -95,11 +106,11 @@ class CallDetailPage extends ConsumerWidget {
                 if (CallPlayerCard.canShow(ref, call)) ...[const SizedBox(height: 12), CallPlayerCard(call: call)],
                 const SizedBox(height: 12),
                 if (call.status == CallStatus.failed) ...[_FailureCard(call: call), const SizedBox(height: 12)],
-                if (call.status == CallStatus.awaitingUpload) ...[
+                if (call.isOwner && call.status == CallStatus.awaitingUpload) ...[
                   _IncompleteUploadCard(call: call),
                   const SizedBox(height: 12),
                 ],
-                if (call.status == CallStatus.needsReview && call.diarization != null) ...[
+                if (call.isOwner && call.status == CallStatus.needsReview && call.diarization != null) ...[
                   ReviewPanel(call: call, report: call.diarization!),
                   const SizedBox(height: 12),
                 ],
@@ -337,14 +348,16 @@ class _FailureCard extends ConsumerWidget {
         leading: Icon(Icons.error_outline, color: danger),
         title: const Text('Le traitement a échoué'),
         subtitle: Text(call.error ?? 'Erreur inconnue'),
-        trailing: FilledButton.tonal(
-          onPressed: () async {
-            await ref.read(callsRepositoryProvider).retry(call.id);
-            ref.invalidate(callDetailProvider(call.id));
-            ref.invalidate(callsProvider);
-          },
-          child: const Text('Relancer'),
-        ),
+        trailing: !call.isOwner
+            ? null
+            : FilledButton.tonal(
+                onPressed: () async {
+                  await ref.read(callsRepositoryProvider).retry(call.id);
+                  ref.invalidate(callDetailProvider(call.id));
+                  ref.invalidate(callsProvider);
+                },
+                child: const Text('Relancer'),
+              ),
       ),
     );
   }
@@ -385,41 +398,46 @@ class _StepsCard extends StatelessWidget {
         child: Column(
           children: [
             for (final step in steps)
-              Builder(builder: (context) {
-                final state = call.stepState(step);
-                final (icon, color) = switch (state.status) {
-                  StepStatus.done => (Icons.check_circle, colors.success),
-                  StepStatus.running => (Icons.autorenew, colors.info),
-                  StepStatus.failed => (Icons.error, colors.danger),
-                  StepStatus.skipped => (Icons.remove_circle_outline, colors.muted),
-                  StepStatus.pending => (Icons.radio_button_unchecked, colors.muted),
-                };
-                final detail = state.error ?? _currentNote(step, state);
-                return ListTile(
-                  dense: true,
-                  leading: state.status == StepStatus.running
-                      ? SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2.5, value: state.fraction),
-                        )
-                      : Icon(icon, color: color, size: 20),
-                  title: Text(stepLabel(step)),
-                  subtitle: detail == null && state.fraction == null
-                      ? null
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (detail != null)
-                              Text(detail, style: TextStyle(color: state.error != null ? colors.danger : colors.muted)),
-                            if (state.status == StepStatus.running && state.fraction != null) ...[
-                              const SizedBox(height: 4),
-                              LinearProgressIndicator(value: state.fraction),
+              Builder(
+                builder: (context) {
+                  final state = call.stepState(step);
+                  final (icon, color) = switch (state.status) {
+                    StepStatus.done => (Icons.check_circle, colors.success),
+                    StepStatus.running => (Icons.autorenew, colors.info),
+                    StepStatus.failed => (Icons.error, colors.danger),
+                    StepStatus.skipped => (Icons.remove_circle_outline, colors.muted),
+                    StepStatus.pending => (Icons.radio_button_unchecked, colors.muted),
+                  };
+                  final detail = state.error ?? _currentNote(step, state);
+                  return ListTile(
+                    dense: true,
+                    leading: state.status == StepStatus.running
+                        ? SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2.5, value: state.fraction),
+                          )
+                        : Icon(icon, color: color, size: 20),
+                    title: Text(stepLabel(step)),
+                    subtitle: detail == null && state.fraction == null
+                        ? null
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (detail != null)
+                                Text(
+                                  detail,
+                                  style: TextStyle(color: state.error != null ? colors.danger : colors.muted),
+                                ),
+                              if (state.status == StepStatus.running && state.fraction != null) ...[
+                                const SizedBox(height: 4),
+                                LinearProgressIndicator(value: state.fraction),
+                              ],
                             ],
-                          ],
-                        ),
-                );
-              }),
+                          ),
+                  );
+                },
+              ),
           ],
         ),
       ),
@@ -535,7 +553,10 @@ class _TranscriptCardState extends State<TranscriptCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Transcription', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            Text(
+              'Transcription',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            ),
             const SizedBox(height: 12),
             for (final u in shown)
               Padding(
@@ -549,22 +570,24 @@ class _TranscriptCardState extends State<TranscriptCard> {
                     ),
                     Expanded(
                       child: Text.rich(
-                        TextSpan(children: [
-                          TextSpan(
-                            text: u.speaker,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: u.source == UtteranceSource.audioOnly ? colors.warning : null,
-                            ),
-                          ),
-                          if (u.source == UtteranceSource.visualOverride)
+                        TextSpan(
+                          children: [
                             TextSpan(
-                              text: ' ◆',
-                              style: TextStyle(color: colors.info),
-                              semanticsLabel: 'ré-attribué d’après l’image',
+                              text: u.speaker,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: u.source == UtteranceSource.audioOnly ? colors.warning : null,
+                              ),
                             ),
-                          TextSpan(text: '  ${u.text}'),
-                        ]),
+                            if (u.source == UtteranceSource.visualOverride)
+                              TextSpan(
+                                text: ' ◆',
+                                style: TextStyle(color: colors.info),
+                                semanticsLabel: 'ré-attribué d’après l’image',
+                              ),
+                            TextSpan(text: '  ${u.text}'),
+                          ],
+                        ),
                       ),
                     ),
                   ],

@@ -42,6 +42,10 @@ class Call {
 
   /// Dossiers de rangement (locaux, sans équivalent kDrive) ; un appel peut être dans plusieurs.
   final List<String> folderIds;
+
+  /// Le compte connecté a envoyé l'appel. Sinon il le voit via un dossier
+  /// partagé avec lui : lecture seule (ni renommage, ni rangement, ni correction).
+  final bool isOwner;
   final DateTime? recordedAt;
   final CallStatus status;
   final CallStep? currentStep;
@@ -72,6 +76,7 @@ class Call {
     required this.sourceHint,
     required this.participants,
     this.folderIds = const [],
+    this.isOwner = true,
     required this.recordedAt,
     required this.status,
     required this.currentStep,
@@ -100,7 +105,7 @@ class Call {
 
   /// Renommable hors traitement : en file ou en cours, le serveur lit le titre
   /// pour nommer le dossier kDrive et la donnée Dovetail.
-  bool get canRename => status != CallStatus.queued && status != CallStatus.processing;
+  bool get canRename => isOwner && status != CallStatus.queued && status != CallStatus.processing;
 
   Call copyWith({
     String? title,
@@ -121,6 +126,7 @@ class Call {
         sourceHint: sourceHint,
         participants: participants ?? this.participants,
         folderIds: folderIds ?? this.folderIds,
+        isOwner: isOwner,
         recordedAt: recordedAt,
         status: status ?? this.status,
         currentStep: currentStep,

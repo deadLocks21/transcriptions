@@ -387,6 +387,8 @@ class _CallTile extends StatelessWidget {
   const _CallTile({required this.call, required this.tree});
 
   Future<void> _showActions(BuildContext context, Offset at) async {
+    // Appel d'un dossier partagé avec le compte : lecture seule, pas d'actions.
+    if (!call.isOwner) return;
     final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
     final action = await showMenu<_CallAction>(
       context: context,
