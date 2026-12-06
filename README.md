@@ -61,14 +61,15 @@ Même architecture que `kidflix`, `songbook`, `motorz` et `lecoteaufleuri`. Comm
    - `prepare` : version lue dans le tag ; refus de continuer sans `API_BASE_URL` en HTTPS ;
    - builds signés iOS, Android, macOS, Windows et Linux ;
    - `build-gate` puis GitHub Release (changelog du commit `chore(release)` ; APK, .zip Windows,
-     AppImage) → Play Store (piste internal) et TestFlight (iOS + macOS, testeurs internes).
+     AppImage) → TestFlight (iOS + macOS, testeurs internes). Android n'est pas publié sur le Play
+     Store : l'APK signé de la release s'installe directement.
 
 Un build raté laisse le tag en place : on corrige, puis on relance (« Re-run failed jobs ») ou on
 pousse un `fix:` qui produit la version suivante. `workflow_dispatch` relance le pipeline à la main
 sur la version de `pubspec.yaml`, la release prenant alors un nom `dispatch-v…`.
 
-Les textes « What's New » des stores sont dans `release_notes.json` (TestFlight) et
-`release_notes_android.json` (Play Store).
+Les textes « What's New » de TestFlight sont dans `release_notes.json`
+(`release_notes_android.json`, prévu pour le Play Store, n'est pas utilisé pour le moment).
 
 ### Configuration à faire une fois
 
@@ -85,7 +86,6 @@ Les textes « What's New » des stores sont dans `release_notes.json` (TestFligh
 |---|---|
 | `ANDROID_KEYSTORE_BASE64` | keystore upload (.jks) encodé base64 |
 | `ANDROID_KEYSTORE_PASSWORD` · `ANDROID_KEY_ALIAS` · `ANDROID_KEY_PASSWORD` | accès à la clé upload |
-| `GCLOUD_SERVICE_ACCOUNT_CREDENTIALS` | JSON du compte de service Google Play |
 | `APP_STORE_CONNECT_KEY_IDENTIFIER` · `APP_STORE_CONNECT_ISSUER_ID` · `APP_STORE_CONNECT_PRIVATE_KEY` | clé API App Store Connect |
 | `CERTIFICATE_PRIVATE_KEY` | clé privée du certificat Apple Distribution |
 | `MAC_INSTALLER_CERTIFICATE_P12_BASE64` · `MAC_INSTALLER_CERTIFICATE_PASSWORD` | certificat « 3rd Party Mac Developer Installer » |
@@ -94,8 +94,7 @@ Les textes « What's New » des stores sont dans `release_notes.json` (TestFligh
 |---|---|
 | `API_BASE_URL` | Origine HTTPS de l'API de prod, injectée dans tous les builds (`--dart-define`). Absente ou non HTTPS → le job `prepare` échoue plutôt que de publier une app sans serveur par défaut. |
 
-**Stores** : créer l'app `fr.dtfh.transcriptions` dans App Store Connect (plateformes iOS + macOS)
-et reporter son Apple ID dans `APP_STORE_APPLE_ID` (en dur dans le workflow). La créer aussi dans
-la Play Console (un premier AAB peut devoir être uploadé à la main).
+**App Store Connect** : créer l'app `fr.dtfh.transcriptions` (plateformes iOS + macOS)
+et reporter son Apple ID dans `APP_STORE_APPLE_ID` (en dur dans le workflow).
 
 En local, sans `android/key.properties`, le build release Android est signé avec la clé debug.

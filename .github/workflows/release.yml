@@ -12,7 +12,7 @@
 #   2) Builds parallèle (gate strict) :
 #        build-ios       → IPA signé App Store (artifact).
 #        build-macos     → .pkg signé Mac App Store (artifact).
-#        build-android   → AAB (Play Store) + APK universel (sideload), signés.
+#        build-android   → APK universel signé (sideload, pas de Play Store).
 #        build-windows   → .zip autonome du dossier Release.
 #        build-linux     → AppImage x86_64.
 #      Si UN SEUL plante, aucune release ni upload store n'est tenté.
@@ -24,12 +24,11 @@
 #                      du commit `chore(release)` taggé (PAS `release_notes.json`,
 #                      réservé aux stores). Assets : uniquement ce qu'un
 #                      utilisateur peut installer (APK, .zip Windows, AppImage) —
-#                      ni l'AAB, ni l'IPA, ni le .pkg.
+#                      ni l'IPA, ni le .pkg.
 #
 #   5) Publishes parallèle (déclenchés APRÈS la GitHub Release) :
 #        publish-ios      → TestFlight (testeurs internes, sans review).
 #        publish-macos    → TestFlight macOS (testeurs internes, sans review).
-#        publish-android  → Play Store piste "internal".
 #
 # Secrets requis (Settings → Secrets and variables → Actions) :
 #   APP_STORE_CONNECT_KEY_IDENTIFIER, APP_STORE_CONNECT_ISSUER_ID,
@@ -37,8 +36,7 @@
 #   MAC_INSTALLER_CERTIFICATE_P12_BASE64, MAC_INSTALLER_CERTIFICATE_PASSWORD
 #   (account-wide, mêmes valeurs que kidflix / songbook / motorz / lecoteaufleuri).
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
-#   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD,
-#   GCLOUD_SERVICE_ACCOUNT_CREDENTIALS (compte de service Google Play)
+#   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
 #
 # Variable requise (même écran, onglet « Variables ») :
 #   API_BASE_URL                   origine HTTPS de l'API de prod
@@ -121,7 +119,6 @@ jobs:
     timeout-minutes: 30
 
     env:
-      GCLOUD_SERVICE_ACCOUNT_CREDENTIALS: ${{ secrets.GCLOUD_SERVICE_ACCOUNT_CREDENTIALS }}
       VERSION: ${{ needs.prepare.outputs.version }}
 
     steps:
@@ -139,14 +136,6 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-
-      - name: Setup Python (requis par codemagic-cli-tools)
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install codemagic-cli-tools
-        run: pip install codemagic-cli-tools
 
       - name: Décoder le keystore upload
         env:
@@ -170,42 +159,23 @@ jobs:
 
       - run: flutter pub get
 
-      - name: Compute build number from Google Play
-        id: build-number
-        run: |
-          LATEST_BUILD=$(google-play get-latest-build-number \
-            --package-name "$BUNDLE_ID" \
-            --credentials "@env:GCLOUD_SERVICE_ACCOUNT_CREDENTIALS" \
-            --tracks production beta alpha internal 2>/dev/null || echo 0)
-          BUILD_NUMBER=$((${LATEST_BUILD:-0} + 1))
-          echo "Next Android build number: $BUILD_NUMBER"
-          echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
-
-      - name: Build App Bundle (.aab)
-        run: |
-          flutter build appbundle --release \
-            --dart-define=API_BASE_URL="$API_BASE_URL" \
-            --build-name="$VERSION" \
-            --build-number="${{ steps.build-number.outputs.build_number }}"
-
       - name: Build APK universel (.apk)
-        # Attaché à la GitHub Release pour l'install directe / sideload. Le Play
-        # Store reçoit l'AAB (cf. publish-android).
+        # Attaché à la GitHub Release pour l'install directe / sideload.
+        # Build number = numéro de run : il croît à chaque release, ce qu'Android
+        # exige pour installer une mise à jour par-dessus la version en place.
         run: |
           flutter build apk --release \
             --dart-define=API_BASE_URL="$API_BASE_URL" \
             --build-name="$VERSION" \
-            --build-number="${{ steps.build-number.outputs.build_number }}"
+            --build-number="${{ github.run_number }}"
           mv build/app/outputs/flutter-apk/app-release.apk \
             "build/app/outputs/flutter-apk/transcriptions-android-$VERSION.apk"
 
-      - name: Upload AAB + APK artifact
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: transcriptions-android
-          path: |
-            build/app/outputs/bundle/release/*.aab
-            build/app/outputs/flutter-apk/transcriptions-android-*.apk
+          path: build/app/outputs/flutter-apk/transcriptions-android-*.apk
           retention-days: 14
           if-no-files-found: error
 
@@ -690,8 +660,8 @@ jobs:
           set -euo pipefail
 
           # Schéma des assets : `transcriptions-<plateforme>-<version>.<ext>`,
-          # en minuscules. AAB, IPA et .pkg ne sont pas attachés : aucun n'est
-          # installable par un utilisateur, et ils partent sur les stores.
+          # en minuscules. IPA et .pkg ne sont pas attachés : aucun n'est
+          # installable par un utilisateur, et ils partent sur TestFlight.
           # On n'attache que les assets réellement présents : passer un
           # argument vide à `gh release create` fait échouer la commande.
           ASSETS=()
@@ -726,42 +696,6 @@ jobs:
   # ═══════════════════════════════════════════════════════════════════════
   # PUBLISH — Uploads stores (déclenchés APRÈS la GitHub Release)
   # ═══════════════════════════════════════════════════════════════════════
-
-  publish-android:
-    name: Publish Android to Play Store
-    needs: [release]
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    env:
-      GCLOUD_SERVICE_ACCOUNT_CREDENTIALS: ${{ secrets.GCLOUD_SERVICE_ACCOUNT_CREDENTIALS }}
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Python (requis par codemagic-cli-tools)
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install codemagic-cli-tools
-        run: pip install codemagic-cli-tools
-
-      - name: Download Android artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: transcriptions-android
-          path: artifacts/
-
-      - name: Publish to Play Store (internal track)
-        run: |
-          AAB_PATH=$(find artifacts -type f -name '*.aab' | head -1)
-          echo "Uploading: $AAB_PATH"
-          google-play bundles publish \
-            --credentials "@env:GCLOUD_SERVICE_ACCOUNT_CREDENTIALS" \
-            --bundle "$AAB_PATH" \
-            --track internal \
-            --release-notes "@file:release_notes_android.json"
 
   publish-ios:
     name: Publish iOS to TestFlight
