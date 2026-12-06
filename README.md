@@ -59,9 +59,9 @@ Même architecture que `kidflix`, `songbook`, `motorz` et `lecoteaufleuri`. Comm
      [`deadLocks21/transcriptions`](https://github.com/deadLocks21/transcriptions).
 2. **GitHub Actions** (`.github/workflows/release.yml`), sur le tag `v*` mirroré :
    - `prepare` : version lue dans le tag ; refus de continuer sans `API_BASE_URL` en HTTPS ;
-   - builds signés iOS, Android, macOS, Windows et Linux ;
-   - `build-gate` puis GitHub Release (changelog du commit `chore(release)` ; APK, .zip Windows,
-     AppImage) → TestFlight (iOS + macOS, testeurs internes). Android n'est pas publié sur le Play
+   - builds iOS, Android et macOS (signés) et Windows ;
+   - `build-gate` puis GitHub Release (changelog du commit `chore(release)` ; APK, .zip
+     Windows) → TestFlight (iOS + macOS, testeurs internes). Android n'est pas publié sur le Play
      Store : l'APK signé de la release s'installe directement.
 
 Un build raté laisse le tag en place : on corrige, puis on relance (« Re-run failed jobs ») ou on

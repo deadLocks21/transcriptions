@@ -14,7 +14,6 @@
 #        build-macos     → .pkg signé Mac App Store (artifact).
 #        build-android   → APK universel signé (sideload, pas de Play Store).
 #        build-windows   → .zip autonome du dossier Release.
-#        build-linux     → AppImage x86_64.
 #      Si UN SEUL plante, aucune release ni upload store n'est tenté.
 #
 #   3) build-gate      Sentinelle : TOUS les builds doivent être verts.
@@ -23,7 +22,7 @@
 #                      Notes = changelog semantic-release relu depuis le corps
 #                      du commit `chore(release)` taggé (PAS `release_notes.json`,
 #                      réservé aux stores). Assets : uniquement ce qu'un
-#                      utilisateur peut installer (APK, .zip Windows, AppImage) —
+#                      utilisateur peut installer (APK, .zip Windows) —
 #                      ni l'IPA, ni le .pkg.
 #
 #   5) Publishes parallèle (déclenchés APRÈS la GitHub Release) :
@@ -477,106 +476,13 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-  build-linux:
-    name: Build Linux (${{ needs.prepare.outputs.version }})
-    needs: prepare
-    # ubuntu-22.04 (glibc 2.35) plutôt que ubuntu-latest (24.04 / glibc 2.39)
-    # pour rester compatible avec des distros utilisateur un peu plus anciennes.
-    runs-on: ubuntu-22.04
-    timeout-minutes: 30
-
-    env:
-      VERSION: ${{ needs.prepare.outputs.version }}
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Flutter Linux desktop build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            ninja-build \
-            libgtk-3-dev \
-            clang \
-            cmake \
-            pkg-config \
-            liblzma-dev
-
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-
-      - name: Enable Linux desktop support
-        run: flutter config --enable-linux-desktop
-
-      - run: flutter pub get
-
-      - name: Build Linux release
-        run: |
-          flutter build linux --release \
-            --dart-define=API_BASE_URL="$API_BASE_URL" \
-            --build-name="$VERSION" \
-            --build-number="${{ github.run_number }}"
-
-      - name: Assemble AppDir
-        run: |
-          BUNDLE_DIR="build/linux/x64/release/bundle"
-          APPDIR="AppDir"
-          mkdir -p "$APPDIR/usr/bin"
-          cp -r "$BUNDLE_DIR"/* "$APPDIR/usr/bin/"
-
-          cat > "$APPDIR/AppRun" <<'EOF'
-          #!/bin/bash
-          HERE="$(dirname "$(readlink -f "${0}")")"
-          export LD_LIBRARY_PATH="$HERE/usr/bin/lib:${LD_LIBRARY_PATH}"
-          cd "$HERE/usr/bin" && exec ./transcriptions "$@"
-          EOF
-          chmod +x "$APPDIR/AppRun"
-
-          cat > "$APPDIR/transcriptions.desktop" <<EOF
-          [Desktop Entry]
-          Type=Application
-          Name=Transcriptions
-          Exec=transcriptions
-          Icon=transcriptions
-          Categories=Utility;
-          Terminal=false
-          StartupWMClass=$BUNDLE_ID
-          EOF
-
-          cp assets/icon/app_icon.png "$APPDIR/transcriptions.png"
-
-      - name: Download appimagetool
-        run: |
-          wget -q -O appimagetool \
-            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-          chmod +x appimagetool
-
-      - name: Build AppImage
-        # `--appimage-extract-and-run` : appimagetool est lui-même un AppImage
-        # qui requiert FUSE2 pour s'auto-monter, indisponible sur GHA.
-        run: |
-          APPIMAGE_NAME="transcriptions-linux-${VERSION}-x86_64.AppImage"
-          ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir "$APPIMAGE_NAME"
-          echo "APPIMAGE_NAME=$APPIMAGE_NAME" >> "$GITHUB_ENV"
-
-      - name: Upload Linux AppImage artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: transcriptions-linux
-          path: ${{ env.APPIMAGE_NAME }}
-          retention-days: 14
-          if-no-files-found: error
-
   # ═══════════════════════════════════════════════════════════════════════
   # BUILD GATE — Sentinelle qui valide que tous les builds sont verts
   # ═══════════════════════════════════════════════════════════════════════
 
   build-gate:
     name: All builds passed
-    needs: [build-ios, build-android, build-macos, build-windows, build-linux]
+    needs: [build-ios, build-android, build-macos, build-windows]
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
@@ -612,7 +518,7 @@ jobs:
       - name: Download release artifacts
         uses: actions/download-artifact@v4
         with:
-          pattern: "transcriptions-{android,windows,linux}"
+          pattern: "transcriptions-{android,windows}"
           path: artifacts/
 
       - name: Compose les notes de release
@@ -668,7 +574,7 @@ jobs:
             echo "  - $f"
             ASSETS+=("$f")
           done < <(find artifacts -type f \
-            \( -name '*.apk' -o -name '*.zip' -o -name '*.AppImage' \) | sort)
+            \( -name '*.apk' -o -name '*.zip' \) | sort)
 
           if [ ${#ASSETS[@]} -eq 0 ]; then
             echo "ERROR: no release assets found"
