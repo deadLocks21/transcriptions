@@ -4,6 +4,12 @@
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
 
+# file_picker : l'app ne choisit que des fichiers et des dossiers. Sans ces
+# lignes, le plugin embarque l'accès à la photothèque et à la musique, et Apple
+# rejette le build faute de NSPhotoLibraryUsageDescription (ITMS-90683).
+Pod::PICKER_MEDIA = false
+Pod::PICKER_AUDIO = false
+
 project 'Runner', {
   'Debug' => :debug,
   'Profile' => :release,
