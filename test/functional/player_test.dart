@@ -18,6 +18,7 @@ import 'package:transcriptions/main.dart';
 import 'package:transcriptions/ui/pages/call_detail/player/call_player.controller.dart';
 import 'package:transcriptions/ui/pages/call_detail/player/player_engine.dart';
 import 'package:transcriptions/ui/pages/call_detail/transcript_section.widget.dart';
+import 'package:transcriptions/ui/router/app_router.dart';
 
 import '../support/demo_session.dart';
 
@@ -116,6 +117,31 @@ Future<void> _teardown(WidgetTester tester, ProviderContainer container) async {
 Future<void> _settle(WidgetTester tester) => tester.pumpAndSettle(const Duration(milliseconds: 100));
 
 void main() {
+  testWidgets('citation de l’assistant : réplique en évidence, lecture à partir de cet instant', (tester) async {
+    final engine = _FakeEngine();
+    // Position enregistrée : l'instant cité passe devant.
+    final container = await _pump(
+      tester,
+      engine: engine,
+      progress: InMemoryPlaybackProgress({
+        _dupontId: const PlaybackProgress(Duration(seconds: 40), Duration(minutes: 1)),
+      }),
+    );
+    final lines = (await container.read(callsRepositoryProvider).getTranscript(_dupontId)).lines;
+    final cited = lines[1];
+    container.read(goRouterProvider).push(AppRoutes.call(_dupontId, at: Duration(seconds: cited.start.floor())));
+    await _settle(tester);
+
+    expect(tester.widget<TranscriptSection>(find.byType(TranscriptSection)).startAt!.inSeconds, cited.start.floor());
+    expect(find.byKey(citedLineKey), findsOneWidget);
+    expect(find.descendant(of: find.byKey(citedLineKey), matching: find.textContaining(cited.text)), findsOneWidget);
+    expect(engine.calls, isEmpty);
+    await tester.tap(find.byTooltip('Lire'));
+    await _settle(tester);
+    expect(engine.calls, ['open', 'seek ${cited.start.floor()}', 'play']);
+    await _teardown(tester, container);
+  });
+
   testWidgets('lire l’enregistrement, avancer depuis la transcription, changer la vitesse', (tester) async {
     final engine = _FakeEngine();
     final container = await _pump(tester, engine: engine);

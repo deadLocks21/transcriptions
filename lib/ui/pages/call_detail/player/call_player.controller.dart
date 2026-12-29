@@ -90,6 +90,9 @@ class CallPlayer extends _$CallPlayer {
 
   /// Lecture déjà lancée (ou position choisie) : la reprise automatique ne s'applique plus.
   bool _started = false;
+
+  /// Lecteur calé sur un instant cité : la position enregistrée ne le remplace pas.
+  bool _cued = false;
   Duration _lastSaved = Duration.zero;
 
   /// Copies de la position et de la durée : `state` est illisible pendant la libération.
@@ -103,7 +106,7 @@ class CallPlayer extends _$CallPlayer {
     _progress = ref.read(playbackProgressesProvider.notifier);
     ref.read(playbackProgressesProvider.future).then((saved) {
       final p = saved[callId];
-      if (p != null && !_started) _set((s) => s.copyWith(resumeAt: () => p.position, position: p.position));
+      if (p != null && !_started && !_cued) _set((s) => s.copyWith(resumeAt: () => p.position, position: p.position));
     });
     ref.onDispose(() {
       // En quittant l'appel ; différé : un autre provider ne se modifie pas pendant la libération.
@@ -172,6 +175,13 @@ class CallPlayer extends _$CallPlayer {
       if (resume != null) await engine.seek(resume);
     }
     await engine.play();
+  }
+
+  /// Cale la première lecture sur [position], sans ouvrir le flux.
+  void cue(Duration position) {
+    if (_started) return;
+    _cued = true;
+    _set((s) => s.copyWith(resumeAt: () => position, position: position));
   }
 
   /// Ignore la position enregistrée.

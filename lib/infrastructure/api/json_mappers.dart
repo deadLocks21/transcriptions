@@ -177,6 +177,7 @@ ServerInfo serverInfoFromJson(Map<String, dynamic> j) => ServerInfo(
       defaultProjectId: j['dovetail_default_project_id'] as String?,
       maxUploadBytes: (j['max_upload_bytes'] as num?)?.toInt() ?? 0,
       visionModel: j['vision_model'] as String? ?? '',
+      assistant: j['assistant'] == true,
     );
 
 Folder folderFromJson(Map<String, dynamic> j) =>

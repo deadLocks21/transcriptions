@@ -11,7 +11,10 @@ import 'package:transcriptions/ui/utils/format.dart';
 class CallPlayerCard extends ConsumerStatefulWidget {
   final Call call;
 
-  const CallPlayerCard({super.key, required this.call});
+  /// Instant cité par l'assistant : la première lecture y commence.
+  final Duration? startAt;
+
+  const CallPlayerCard({super.key, required this.call, this.startAt});
 
   /// Lecture possible : enregistrement archivé et serveur configuré (pas en démo).
   static bool canShow(WidgetRef ref, Call call) =>
@@ -24,6 +27,17 @@ class CallPlayerCard extends ConsumerStatefulWidget {
 class _CallPlayerCardState extends ConsumerState<CallPlayerCard> {
   /// Position pendant qu'on fait glisser le curseur (la lecture n'avance qu'au relâchement).
   double? _dragging;
+
+  @override
+  void initState() {
+    super.initState();
+    final startAt = widget.startAt;
+    if (startAt == null) return;
+    // Différé : un provider ne se modifie pas pendant la construction.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(callPlayerProvider(widget.call.id).notifier).cue(startAt);
+    });
+  }
 
   static const _rates = [1.0, 1.25, 1.5, 1.75, 2.0];
 

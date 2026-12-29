@@ -29,6 +29,10 @@ String formatTimestamp(double seconds) {
   return d.inHours > 0 ? '${d.inHours}:$mm:$ss' : '$mm:$ss';
 }
 
+/// Inverse de [formatTimestamp] : « 12:34 » ou « 1:02:03 » → durée.
+Duration parseClock(String clock) =>
+    Duration(seconds: clock.split(':').fold(0, (total, part) => total * 60 + (int.tryParse(part) ?? 0)));
+
 String formatDate(DateTime date) => DateFormat("d MMM yyyy 'à' HH:mm", 'fr').format(date);
 
 String statusLabel(CallStatus s) => switch (s) {

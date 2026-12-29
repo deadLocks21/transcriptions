@@ -23,11 +23,14 @@ class TranscriptSection extends StatelessWidget {
   /// Affiché quand il n'y a pas (encore) de transcription corrigeable (ex. aperçu de la diarisation).
   final Widget? fallback;
 
-  const TranscriptSection({super.key, required this.call, this.fallback});
+  /// Instant cité : la réplique dite à ce moment est affichée et mise en évidence.
+  final Duration? startAt;
+
+  const TranscriptSection({super.key, required this.call, this.fallback, this.startAt});
 
   @override
   Widget build(BuildContext context) => switch (call.transcript.status) {
-    TranscriptStatus.ready => TranscriptEditor(call: call),
+    TranscriptStatus.ready => TranscriptEditor(call: call, startAt: startAt),
     TranscriptStatus.waiting || TranscriptStatus.unavailable => _TranscriptPending(call: call),
     TranscriptStatus.none => fallback ?? const SizedBox.shrink(),
   };
@@ -114,8 +117,9 @@ class _TranscriptPendingState extends ConsumerState<_TranscriptPending> {
 /// Transcription prête : recherche, correction du texte, voix et noms.
 class TranscriptEditor extends ConsumerStatefulWidget {
   final Call call;
+  final Duration? startAt;
 
-  const TranscriptEditor({super.key, required this.call});
+  const TranscriptEditor({super.key, required this.call, this.startAt});
 
   @override
   ConsumerState<TranscriptEditor> createState() => _TranscriptEditorState();
@@ -124,8 +128,27 @@ class TranscriptEditor extends ConsumerStatefulWidget {
 class _TranscriptEditorState extends ConsumerState<TranscriptEditor> {
   static const _preview = 60;
   final _search = TextEditingController();
-  bool _all = false;
+  late bool _all = widget.startAt != null;
   int? _editing;
+
+  final _citedKey = GlobalKey();
+  bool _scrolled = false;
+
+  /// Réplique citée : la dernière commencée à cet instant (donné à la seconde près).
+  int? _citedLine(CallTranscript t) => switch (widget.startAt) {
+    final at? => t.lines.where((l) => l.start < at.inSeconds + 1).lastOrNull?.id,
+    null => null,
+  };
+
+  /// Une seule fois, quand la transcription est là.
+  void _scrollToCited() {
+    if (_scrolled) return;
+    _scrolled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final cited = _citedKey.currentContext;
+      if (cited != null) Scrollable.ensureVisible(cited, alignment: 0.3, duration: const Duration(milliseconds: 300));
+    });
+  }
 
   @override
   void dispose() {
@@ -232,6 +255,8 @@ class _TranscriptEditorState extends ConsumerState<TranscriptEditor> {
               .where((l) => searchKey(l.text).contains(query) || searchKey(t.displayName(l.speaker)).contains(query))
               .toList();
     final shown = _all || query.isNotEmpty ? matches : matches.take(_preview).toList();
+    final cited = _citedLine(t);
+    if (cited != null) _scrollToCited();
     // Fin de chaque réplique pour la lecture : début de la suivante dans la transcription complète.
     final nextStarts = {for (var i = 0; i < t.lines.length - 1; i++) t.lines[i].id: t.lines[i + 1].start};
 
@@ -309,7 +334,8 @@ class _TranscriptEditorState extends ConsumerState<TranscriptEditor> {
             const SizedBox(height: 8),
             for (final line in shown)
               _LineTile(
-                key: ValueKey(line.id),
+                key: line.id == cited ? _citedKey : ValueKey(line.id),
+                cited: line.id == cited,
                 call: widget.call,
                 nextStart: nextStarts[line.id],
                 transcript: t,
@@ -385,6 +411,9 @@ String _excerpt(String text, int max) => text.length <= max ? text : '${text.sub
 /// Réplique en cours de lecture (surlignée).
 const currentLineKey = ValueKey('transcript-current-line');
 
+/// Réplique citée par l'assistant (mise en évidence à l'ouverture).
+const citedLineKey = ValueKey('transcript-cited-line');
+
 /// Valeur spéciale du menu des voix : saisir un autre nom.
 const _otherSpeaker = '\u0000other';
 
@@ -402,6 +431,9 @@ class _LineTile extends StatefulWidget {
   /// Début de la réplique suivante (fin de celle-ci pour le surlignage pendant la lecture).
   final double? nextStart;
 
+  /// Réplique citée par l'assistant.
+  final bool cited;
+
   const _LineTile({
     super.key,
     required this.call,
@@ -414,6 +446,7 @@ class _LineTile extends StatefulWidget {
     required this.onSpeaker,
     required this.onDelete,
     this.nextStart,
+    this.cited = false,
   });
 
   @override
@@ -486,9 +519,17 @@ class _LineTileState extends State<_LineTile> {
           }),
         );
         return DecoratedBox(
-          key: current ? currentLineKey : null,
+          key: current
+              ? currentLineKey
+              : widget.cited
+              ? citedLineKey
+              : null,
           decoration: BoxDecoration(
-            color: current ? Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.4) : null,
+            color: current
+                ? Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.4)
+                : widget.cited
+                ? Theme.of(context).colorScheme.tertiaryContainer.withValues(alpha: 0.6)
+                : null,
             borderRadius: BorderRadius.circular(8),
           ),
           child: child,

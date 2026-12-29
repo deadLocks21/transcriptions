@@ -53,6 +53,12 @@ class HomePage extends ConsumerWidget {
               padding: EdgeInsets.only(right: 8),
               child: Chip(label: Text('Mode démo'), visualDensity: VisualDensity.compact),
             ),
+          if (info?.assistant ?? false)
+            IconButton(
+              tooltip: 'Interroger mes appels',
+              onPressed: () => context.push(AppRoutes.assistant),
+              icon: const Icon(Icons.forum_outlined),
+            ),
           IconButton(
             tooltip: 'Actualiser',
             onPressed: () => ref.invalidate(callsProvider),

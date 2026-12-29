@@ -185,7 +185,7 @@ final class CallPlayerProvider extends $NotifierProvider<CallPlayer, CallPlayerS
   }
 }
 
-String _$callPlayerHash() => r'9264226ae3d8b601afcc5dd8cb9520cdf0e9621d';
+String _$callPlayerHash() => r'b82fe9a60dfbf5a290d09bdf8aaaafc5516a1fe3';
 
 /// Lecteur d'un appel, partagé par le lecteur et la transcription (clic sur un
 /// horodatage → lecture à cet instant). Le flux n'est ouvert qu'à la première

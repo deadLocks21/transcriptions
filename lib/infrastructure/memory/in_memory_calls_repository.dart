@@ -352,6 +352,7 @@ class InMemoryCallsRepository implements CallsRepository {
         defaultProjectId: 'demo-project',
         maxUploadBytes: 10 * 1024 * 1024 * 1024,
         visionModel: 'démo',
+        assistant: true,
       );
 
   // ---------------------------------------------------------------------------

@@ -27,7 +27,10 @@ import 'package:url_launcher/url_launcher.dart';
 class CallDetailPage extends ConsumerWidget {
   final String callId;
 
-  const CallDetailPage({super.key, required this.callId});
+  /// Instant cité (lien de l'assistant) : réplique mise en évidence, lecteur calé dessus.
+  final Duration? startAt;
+
+  const CallDetailPage({super.key, required this.callId, this.startAt});
 
   Future<void> _delete(BuildContext context, WidgetRef ref, Call call) async {
     final ok = await showDialog<bool>(
@@ -101,9 +104,14 @@ class CallDetailPage extends ConsumerWidget {
             constraints: const BoxConstraints(maxWidth: 900),
             child: ListView(
               padding: const EdgeInsets.all(16),
+              // La transcription doit être construite pour défiler jusqu'à la réplique citée.
+              cacheExtent: startAt == null ? null : 5000,
               children: [
                 _HeaderCard(call: call),
-                if (CallPlayerCard.canShow(ref, call)) ...[const SizedBox(height: 12), CallPlayerCard(call: call)],
+                if (CallPlayerCard.canShow(ref, call)) ...[
+                  const SizedBox(height: 12),
+                  CallPlayerCard(call: call, startAt: startAt),
+                ],
                 const SizedBox(height: 12),
                 if (call.status == CallStatus.failed) ...[_FailureCard(call: call), const SizedBox(height: 12)],
                 if (call.isOwner && call.status == CallStatus.awaitingUpload) ...[
@@ -124,6 +132,7 @@ class CallDetailPage extends ConsumerWidget {
                   const SizedBox(height: 12),
                   TranscriptSection(
                     call: call,
+                    startAt: startAt,
                     fallback: call.diarization == null ? null : TranscriptCard(report: call.diarization!),
                   ),
                 ],

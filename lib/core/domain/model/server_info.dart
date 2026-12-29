@@ -13,12 +13,16 @@ class ServerInfo {
   final int maxUploadBytes;
   final String visionModel;
 
+  /// Questions sur les transcriptions disponibles (clé Claude renseignée côté serveur).
+  final bool assistant;
+
   const ServerInfo({
     required this.fakeIntegrations,
     required this.meetDiarization,
     required this.defaultProjectId,
     required this.maxUploadBytes,
     required this.visionModel,
+    this.assistant = false,
   });
 }
 
