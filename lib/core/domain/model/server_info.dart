@@ -16,6 +16,9 @@ class ServerInfo {
   /// Questions sur les transcriptions disponibles (clé Claude renseignée côté serveur).
   final bool assistant;
 
+  /// Titres proposés au renommage, d'après la transcription (même clé Claude).
+  final bool titles;
+
   const ServerInfo({
     required this.fakeIntegrations,
     required this.meetDiarization,
@@ -23,6 +26,7 @@ class ServerInfo {
     required this.maxUploadBytes,
     required this.visionModel,
     this.assistant = false,
+    this.titles = false,
   });
 }
 

@@ -178,6 +178,7 @@ ServerInfo serverInfoFromJson(Map<String, dynamic> j) => ServerInfo(
       maxUploadBytes: (j['max_upload_bytes'] as num?)?.toInt() ?? 0,
       visionModel: j['vision_model'] as String? ?? '',
       assistant: j['assistant'] == true,
+      titles: j['titles'] == true,
     );
 
 Folder folderFromJson(Map<String, dynamic> j) =>

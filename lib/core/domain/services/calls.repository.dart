@@ -19,6 +19,11 @@ abstract interface class CallsRepository {
   /// Renomme l'appel : titre, dossier et fichier kDrive, donnée Dovetail.
   Future<Call> rename(String id, String title);
 
+  /// Deux ou trois titres proposés par Claude d'après la transcription (rien n'est
+  /// enregistré). `no_transcript` tant qu'elle n'est pas là, `titles_disabled` sans
+  /// clé Claude, `rate_limited` au-delà du quota quotidien.
+  Future<List<String>> suggestTitles(String id);
+
   /// Donnée déjà transcrite dans Dovetail (lien `…/data/<id>`) : le serveur récupère
   /// le média et l'archive sur kDrive avec la transcription.
   Future<Call> importFromDovetail(String url, {List<String> participants = const []});

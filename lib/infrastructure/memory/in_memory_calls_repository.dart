@@ -265,6 +265,41 @@ class InMemoryCallsRepository implements CallsRepository {
     return _calls[id] = call.copyWith(title: clean, updatedAt: DateTime.now());
   }
 
+  /// Titres « proposés par Claude » en mode démo : les mots les plus présents
+  /// dans la transcription, comme la doublure du serveur.
+  @override
+  Future<List<String>> suggestTitles(String id) async {
+    final call = await get(id);
+    if (!call.canRename) throw const ApiException('forbidden', status: 403);
+    final t = _transcripts[id];
+    if (t == null || t.lines.isEmpty) {
+      throw const ApiException('no_transcript', message: 'transcription pas encore disponible', status: 409);
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    final counts = <String, int>{};
+    for (final m in RegExp(r'\p{L}{6,}', unicode: true).allMatches(t.lines.map((l) => l.text).join(' '))) {
+      final word = m[0]!.toLowerCase();
+      counts[word] = (counts[word] ?? 0) + 1;
+    }
+    final top = counts.keys.toList()
+      ..sort((a, b) {
+        final byCount = counts[b]!.compareTo(counts[a]!);
+        return byCount != 0 ? byCount : a.compareTo(b);
+      });
+    final subject = top.isEmpty ? 'Appel' : '${top.first[0].toUpperCase()}${top.first.substring(1)}';
+    final who = call.participants.isNotEmpty ? call.participants.first : null;
+    final proposed = [
+      '$subject — ${top.skip(1).take(2).join(', ')} (démo)',
+      who != null ? 'Point avec $who (démo)' : '$subject, suite (démo)',
+      '${call.title} — ${subject.toLowerCase()} (démo)',
+    ];
+    final seen = {call.title.toLowerCase()};
+    return [
+      for (final title in proposed.map((t) => t.replaceAll(RegExp(r'\s+'), ' ').replaceAll(RegExp(r' —\s*$'), '').trim()))
+        if (title.isNotEmpty && seen.add(title.toLowerCase())) title,
+    ].take(3).toList();
+  }
+
   @override
   Future<Call> importFromDovetail(String url, {List<String> participants = const []}) async {
     final dataId = RegExp(r'/(?:data|notes)/([A-Za-z0-9]{10,40})(?:[/?#]|$)').firstMatch(url.trim())?.group(1) ??
@@ -353,6 +388,7 @@ class InMemoryCallsRepository implements CallsRepository {
         maxUploadBytes: 10 * 1024 * 1024 * 1024,
         visionModel: 'démo',
         assistant: true,
+        titles: true,
       );
 
   // ---------------------------------------------------------------------------

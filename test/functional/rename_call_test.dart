@@ -24,6 +24,41 @@ class _RenameFails extends InMemoryCallsRepository {
       throw const ApiException('rename_failed', message: 'kdrive error (403): forbidden', status: 502);
 }
 
+/// Titres proposés par Claude (`POST /calls/:id/title-suggestions`).
+class _Proposes extends InMemoryCallsRepository {
+  final List<String> titles;
+
+  /// La première demande échoue (modèle indisponible, quota).
+  final bool failFirst;
+  int asked = 0;
+
+  _Proposes(this.titles, {this.failFirst = false});
+
+  @override
+  Future<List<String>> suggestTitles(String id) async {
+    asked++;
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    if (failFirst && asked == 1) throw const ApiException('titles_unavailable', status: 502);
+    return titles;
+  }
+}
+
+/// Serveur sans abonnement ni clé Claude : `GET /config` annonce `titles: false`.
+class _NoClaude extends _Proposes {
+  _NoClaude() : super(const ['jamais demandé']);
+
+  @override
+  Future<ServerInfo> serverInfo() async => const ServerInfo(
+        fakeIntegrations: true,
+        meetDiarization: true,
+        defaultProjectId: 'demo-project',
+        maxUploadBytes: 10 * 1024 * 1024 * 1024,
+        visionModel: 'démo',
+        assistant: true,
+        titles: false,
+      );
+}
+
 Future<ProviderContainer> _pump(WidgetTester tester, CallsRepository repo) async {
   await initializeDateFormatting('fr');
   final container = ProviderContainer(overrides: [
@@ -113,6 +148,80 @@ void main() {
     expect(find.byType(AlertDialog), findsOneWidget);
     expect(find.textContaining('Échec du renommage'), findsOneWidget);
     expect(find.text(_camille), findsWidgets);
+    await _teardown(tester, container);
+  });
+
+  testWidgets('titres proposés : attente, puis un clic reprend le titre dans le champ', (tester) async {
+    final repo = _Proposes(const ['Camille — réservation à revoir', 'Tunnel de réservation : abandons']);
+    final container = await _pump(tester, repo);
+
+    await tester.tap(find.ancestor(of: find.text(_camille), matching: find.byType(ListTile)),
+        buttons: kSecondaryButton);
+    await _settle(tester);
+    await tester.tap(find.text('Renommer…'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.text('Claude lit la transcription…'), findsOneWidget, reason: 'demandé dès l’ouverture');
+
+    await _settle(tester);
+    expect(find.text('Titres proposés'), findsOneWidget);
+    expect(find.byType(ActionChip), findsNWidgets(2));
+
+    await tester.tap(find.widgetWithText(ActionChip, 'Tunnel de réservation : abandons'));
+    await tester.pump();
+    expect(tester.widget<TextField>(_dialogField).controller!.text, 'Tunnel de réservation : abandons');
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Renommer'));
+    await _settle(tester);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Tunnel de réservation : abandons'), findsOneWidget);
+    expect(repo.asked, 1, reason: 'une seule demande par ouverture');
+    await _teardown(tester, container);
+  });
+
+  testWidgets('rien à proposer : sans transcription, et sans Claude côté serveur', (tester) async {
+    final sansTranscription = _Proposes(const ['jamais demandé']);
+    var container = await _pump(tester, sansTranscription);
+    await _openRenameFromList(tester, 'Discovery agence locale');
+    expect(find.text('Renommer l’appel'), findsOneWidget);
+    expect(find.text('Titres proposés'), findsNothing);
+    expect(sansTranscription.asked, 0);
+    await _teardown(tester, container);
+
+    final sansClaude = _NoClaude();
+    container = await _pump(tester, sansClaude);
+    await _openRenameFromList(tester, _camille);
+    expect(find.text('Titres proposés'), findsNothing);
+    expect(find.byType(ActionChip), findsNothing);
+    await _teardown(tester, container);
+
+    // Claude n'a rien trouvé à proposer : le dire plutôt que faire disparaître le bloc.
+    container = await _pump(tester, _Proposes(const []));
+    await _openRenameFromList(tester, _camille);
+    expect(find.text('Aucun titre à proposer.'), findsOneWidget);
+    expect(find.byType(ActionChip), findsNothing);
+    await _teardown(tester, container);
+  });
+
+  testWidgets('proposition en échec : message discret, réessai à la demande', (tester) async {
+    final repo = _Proposes(const ['Retour de voyage — réservation'], failFirst: true);
+    final container = await _pump(tester, repo);
+
+    await _openRenameFromList(tester, _camille);
+    expect(find.text('Proposition indisponible pour le moment.'), findsOneWidget);
+    expect(find.byType(ActionChip), findsNothing);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Réessayer'));
+    await _settle(tester);
+    expect(find.widgetWithText(ActionChip, 'Retour de voyage — réservation'), findsOneWidget);
+    expect(repo.asked, 2);
+
+    // Le renommage à la main reste possible quoi qu'il arrive.
+    await tester.enterText(_dialogField, 'Titre écrit à la main');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Renommer'));
+    await _settle(tester);
+    expect(find.text('Titre écrit à la main'), findsOneWidget);
     await _teardown(tester, container);
   });
 }
