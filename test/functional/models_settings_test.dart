@@ -54,39 +54,63 @@ Future<void> _teardown(WidgetTester tester, ProviderContainer container) async {
   await tester.pump();
 }
 
-Finder _field(ModelKind kind) => find.byKey(Key('model-${kind.name}'));
-String _textOf(WidgetTester tester, ModelKind kind) => tester.widget<TextField>(_field(kind)).controller!.text;
+Finder _dropdown(ModelKind kind) => find.byKey(Key('model-${kind.name}'));
 Finder get _save => find.widgetWithText(FilledButton, 'Enregistrer');
 
+/// Ouvre la liste d'un usage et choisit l'entrée dont le libellé est [label].
+Future<void> _pick(WidgetTester tester, ModelKind kind, String label) async {
+  await tester.tap(_dropdown(kind));
+  await tester.pumpAndSettle(const Duration(milliseconds: 100));
+  await tester.tap(find.text(label).last);
+  await tester.pumpAndSettle(const Duration(milliseconds: 100));
+}
+
+Future<void> _tapSave(WidgetTester tester) async {
+  await tester.tap(_save);
+  await tester.pumpAndSettle(const Duration(milliseconds: 100));
+}
+
 void main() {
-  testWidgets('modèles du serveur : affichés, changés, puis remis par défaut', (tester) async {
+  testWidgets('modèles : choisis dans la liste, puis rendus au serveur', (tester) async {
     final repo = InMemoryCallsRepository();
     final container = await _openSettings(tester, repo);
 
     expect(find.text('Modèles Claude'), findsOneWidget);
-    expect(_textOf(tester, ModelKind.assistant), 'claude-opus-5-6');
-    expect(_textOf(tester, ModelKind.titles), 'claude-haiku-5-5');
-    expect(find.textContaining('serveur : claude-opus-5-5'), findsOneWidget, reason: 'défaut annoncé');
-    expect(tester.widget<FilledButton>(_save).onPressed, isNull, reason: 'rien n’a changé');
+    // Rien de réglé : chaque usage suit le serveur, et le bouton n'a rien à faire.
+    expect(find.text('Réglage du serveur · claude-haiku-5-5'), findsOneWidget);
+    expect(tester.widget<FilledButton>(_save).onPressed, isNull);
 
-    await tester.enterText(_field(ModelKind.titles), 'claude-sonnet-5-6');
-    await tester.pump();
-    await tester.tap(_save);
-    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    await _pick(tester, ModelKind.titles, 'Claude Sonnet 5.6');
+    await _tapSave(tester);
 
     expect(find.text('Modèles enregistrés'), findsOneWidget);
     expect((await repo.serverModels())[ModelKind.titles].value, 'claude-sonnet-5-6');
-    expect((await repo.serverModels())[ModelKind.assistant].value, 'claude-opus-5-6');
+    expect((await repo.serverModels())[ModelKind.assistant].isDefault, isTrue, reason: 'un seul usage changé');
     expect(find.textContaining('Modifié par Tim Hofmann'), findsOneWidget);
     expect(tester.widget<FilledButton>(_save).onPressed, isNull);
 
-    // Champ vidé : retour au modèle réglé sur le serveur.
-    await tester.enterText(_field(ModelKind.titles), '');
-    await tester.pump();
-    await tester.tap(_save);
-    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    // Retour au modèle réglé sur le serveur.
+    await _pick(tester, ModelKind.titles, 'Réglage du serveur · claude-haiku-5-5');
+    await _tapSave(tester);
     expect((await repo.serverModels())[ModelKind.titles].isDefault, isTrue);
-    expect(_textOf(tester, ModelKind.titles), 'claude-haiku-5-5');
+    await _teardown(tester, container);
+  });
+
+  testWidgets('« Autre… » : identifiant saisi à la main pour un modèle non listé', (tester) async {
+    final repo = InMemoryCallsRepository();
+    final container = await _openSettings(tester, repo);
+
+    await _pick(tester, ModelKind.assistant, 'Autre…');
+    expect(find.byKey(const Key('model-assistant-libre')), findsOneWidget);
+    expect(tester.widget<FilledButton>(_save).onPressed, isNull, reason: 'champ vide : rien à enregistrer');
+
+    await tester.enterText(find.byKey(const Key('model-assistant-libre')), 'claude-fable-5-2');
+    await tester.pump();
+    await _tapSave(tester);
+
+    expect((await repo.serverModels())[ModelKind.assistant].value, 'claude-fable-5-2');
+    // Le serveur le renvoie dans la liste : il reste proposé.
+    expect((await repo.serverModels()).available.map((m) => m.id), contains('claude-fable-5-2'));
     await _teardown(tester, container);
   });
 
@@ -94,22 +118,20 @@ void main() {
     final repo = _RefusesModels();
     final container = await _openSettings(tester, repo);
 
-    await tester.enterText(_field(ModelKind.assistant), 'pas un modèle');
-    await tester.pump();
-    await tester.tap(_save);
-    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    await _pick(tester, ModelKind.vision, 'Claude Opus 5.6');
+    await _tapSave(tester);
 
     expect(find.textContaining('Enregistrement refusé'), findsOneWidget);
-    expect((await repo.serverModels())[ModelKind.assistant].isDefault, isTrue);
+    expect((await repo.serverModels())[ModelKind.vision].isDefault, isTrue);
     await _teardown(tester, container);
   });
 
-  testWidgets('mobile : les champs tiennent dans la largeur du téléphone', (tester) async {
+  testWidgets('mobile : les listes tiennent dans la largeur du téléphone', (tester) async {
     final container = await _openSettings(tester, InMemoryCallsRepository(), phone: true);
 
-    await tester.dragUntilVisible(_field(ModelKind.titles), find.byType(ListView), const Offset(0, -200));
+    await tester.dragUntilVisible(_dropdown(ModelKind.titles), find.byType(ListView), const Offset(0, -200));
     await tester.pumpAndSettle(const Duration(milliseconds: 100));
-    expect(_textOf(tester, ModelKind.titles), 'claude-haiku-5-5');
+    expect(find.text('Réglage du serveur · claude-haiku-5-5'), findsOneWidget);
     await _teardown(tester, container);
   });
 }

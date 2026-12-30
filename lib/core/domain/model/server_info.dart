@@ -45,14 +45,31 @@ class ServerModel {
   bool get isDefault => value == fallback;
 }
 
+/// Modèle proposé au réglage, tel que le serveur le liste.
+class ModelChoice {
+  final String id;
+  final String name;
+
+  const ModelChoice({required this.id, required this.name});
+}
+
 /// Modèles Claude du serveur (`GET /settings/models`) : un seul réglage pour
 /// tous les comptes, avec qui l'a changé en dernier.
 class ServerModels {
   final Map<ModelKind, ServerModel> byKind;
+
+  /// Modèles proposés au choix (liste d'Anthropic, ou liste de secours du
+  /// serveur). Un modèle réglé en fait toujours partie.
+  final List<ModelChoice> available;
   final DateTime? updatedAt;
   final String? updatedBy;
 
-  const ServerModels({required this.byKind, this.updatedAt, this.updatedBy});
+  const ServerModels({
+    required this.byKind,
+    this.available = const [],
+    this.updatedAt,
+    this.updatedBy,
+  });
 
   ServerModel operator [](ModelKind kind) => byKind[kind] ?? const ServerModel(value: '', fallback: '');
 }

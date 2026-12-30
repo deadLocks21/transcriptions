@@ -192,6 +192,11 @@ ServerModels serverModelsFromJson(Map<String, dynamic> j) {
           fallback: defaults[kind.name] as String? ?? values[kind.name] as String? ?? '',
         ),
     },
+    available: [
+      for (final m in (j['available'] as List? ?? const []).whereType<Map<String, dynamic>>())
+        if ((m['id'] as String? ?? '').isNotEmpty)
+          ModelChoice(id: m['id'] as String, name: m['name'] as String? ?? m['id'] as String),
+    ],
     updatedAt: _date(j['updated_at']),
     updatedBy: j['updated_by'] as String?,
   );

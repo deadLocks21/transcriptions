@@ -386,6 +386,13 @@ class InMemoryCallsRepository implements CallsRepository {
     ModelKind.vision: 'claude-opus-5-5',
     ModelKind.titles: 'claude-haiku-5-5',
   };
+  /// Catalogue de démo, comme la liste de secours du serveur.
+  static const _modelCatalog = [
+    ModelChoice(id: 'claude-opus-5-6', name: 'Claude Opus 5.6'),
+    ModelChoice(id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6'),
+    ModelChoice(id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5'),
+    ModelChoice(id: 'claude-opus-5-5', name: 'Claude Opus 5.5'),
+  ];
   final Map<ModelKind, String> _models = {};
   DateTime? _modelsUpdatedAt;
 
@@ -395,6 +402,12 @@ class InMemoryCallsRepository implements CallsRepository {
           for (final kind in ModelKind.values)
             kind: ServerModel(value: _models[kind] ?? _modelDefaults[kind]!, fallback: _modelDefaults[kind]!),
         },
+        available: [
+          ..._modelCatalog,
+          // Un modèle réglé hors catalogue reste proposé (comme le serveur le fait).
+          for (final value in _models.values)
+            if (!_modelCatalog.any((m) => m.id == value)) ModelChoice(id: value, name: value),
+        ],
         updatedAt: _modelsUpdatedAt,
         updatedBy: _modelsUpdatedAt == null ? null : 'Tim Hofmann',
       );
