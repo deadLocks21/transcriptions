@@ -51,6 +51,13 @@ abstract interface class CallsRepository {
 
   Future<List<DovetailProject>> dovetailProjects();
   Future<ServerInfo> serverInfo();
+
+  /// Modèles Claude du serveur, partagés par tous les comptes.
+  Future<ServerModels> serverModels();
+
+  /// Change les modèles donnés ; `null` ou vide revient à la valeur du `.env`
+  /// du serveur. Les usages absents de [changes] ne bougent pas.
+  Future<ServerModels> updateServerModels(Map<ModelKind, String?> changes);
 }
 
 /// Erreur renvoyée par l'API (`{ error: { code, message } }`) ou réseau.

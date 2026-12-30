@@ -72,6 +72,9 @@ Future<Call> callDetail(Ref ref, String id) async {
 Future<ServerInfo> serverInfo(Ref ref) => ref.watch(callsRepositoryProvider).serverInfo();
 
 @riverpod
+Future<ServerModels> serverModels(Ref ref) => ref.watch(callsRepositoryProvider).serverModels();
+
+@riverpod
 Future<List<DovetailProject>> dovetailProjects(Ref ref) async {
   final projects = await ref.watch(callsRepositoryProvider).dovetailProjects();
   ref.keepAlive();

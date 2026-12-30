@@ -30,6 +30,33 @@ class ServerInfo {
   });
 }
 
+/// Usage réglable d'un modèle Claude côté serveur.
+enum ModelKind { assistant, vision, titles }
+
+/// Modèle en vigueur pour un usage, et valeur du `.env` du serveur.
+class ServerModel {
+  final String value;
+
+  /// Valeur du `.env`, reprise quand on efface le réglage.
+  final String fallback;
+
+  const ServerModel({required this.value, required this.fallback});
+
+  bool get isDefault => value == fallback;
+}
+
+/// Modèles Claude du serveur (`GET /settings/models`) : un seul réglage pour
+/// tous les comptes, avec qui l'a changé en dernier.
+class ServerModels {
+  final Map<ModelKind, ServerModel> byKind;
+  final DateTime? updatedAt;
+  final String? updatedBy;
+
+  const ServerModels({required this.byKind, this.updatedAt, this.updatedBy});
+
+  ServerModel operator [](ModelKind kind) => byKind[kind] ?? const ServerModel(value: '', fallback: '');
+}
+
 /// Serveur auquel l'app se connecte (la connexion se fait ensuite par SMS).
 class ApiSettings {
   final String baseUrl;

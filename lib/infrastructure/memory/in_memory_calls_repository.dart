@@ -380,6 +380,41 @@ class InMemoryCallsRepository implements CallsRepository {
         DovetailProject(id: 'demo-project-2', title: 'Discovery (démo)'),
       ];
 
+  /// Modèles du « serveur » de démo : les mêmes valeurs par défaut que l'API.
+  static const _modelDefaults = {
+    ModelKind.assistant: 'claude-opus-5-6',
+    ModelKind.vision: 'claude-opus-5-5',
+    ModelKind.titles: 'claude-haiku-5-5',
+  };
+  final Map<ModelKind, String> _models = {};
+  DateTime? _modelsUpdatedAt;
+
+  @override
+  Future<ServerModels> serverModels() async => ServerModels(
+        byKind: {
+          for (final kind in ModelKind.values)
+            kind: ServerModel(value: _models[kind] ?? _modelDefaults[kind]!, fallback: _modelDefaults[kind]!),
+        },
+        updatedAt: _modelsUpdatedAt,
+        updatedBy: _modelsUpdatedAt == null ? null : 'Tim Hofmann',
+      );
+
+  @override
+  Future<ServerModels> updateServerModels(Map<ModelKind, String?> changes) async {
+    for (final change in changes.entries) {
+      final value = change.value?.replaceAll(RegExp(r'\s+'), '').toLowerCase() ?? '';
+      if (value.isEmpty) {
+        _models.remove(change.key);
+      } else if (!RegExp(r'^[a-z0-9][a-z0-9.-]{2,63}$').hasMatch(value)) {
+        throw const ApiException('invalid_request', message: 'nom de modèle inattendu (ex. claude-haiku-5-5)', status: 400);
+      } else {
+        _models[change.key] = value;
+      }
+    }
+    _modelsUpdatedAt = DateTime.now();
+    return serverModels();
+  }
+
   @override
   Future<ServerInfo> serverInfo() async => const ServerInfo(
         fakeIntegrations: true,

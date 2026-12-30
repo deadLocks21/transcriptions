@@ -181,6 +181,22 @@ ServerInfo serverInfoFromJson(Map<String, dynamic> j) => ServerInfo(
       titles: j['titles'] == true,
     );
 
+ServerModels serverModelsFromJson(Map<String, dynamic> j) {
+  final values = _map(j['models']);
+  final defaults = _map(j['defaults']);
+  return ServerModels(
+    byKind: {
+      for (final kind in ModelKind.values)
+        kind: ServerModel(
+          value: values[kind.name] as String? ?? defaults[kind.name] as String? ?? '',
+          fallback: defaults[kind.name] as String? ?? values[kind.name] as String? ?? '',
+        ),
+    },
+    updatedAt: _date(j['updated_at']),
+    updatedBy: j['updated_by'] as String?,
+  );
+}
+
 Folder folderFromJson(Map<String, dynamic> j) =>
     Folder(
   id: j['id'] as String,

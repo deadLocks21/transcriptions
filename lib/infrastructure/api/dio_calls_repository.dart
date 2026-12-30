@@ -153,6 +153,19 @@ class DioCallsRepository implements CallsRepository {
       });
 
   @override
+  Future<ServerModels> serverModels() =>
+      _guard(() async => serverModelsFromJson(_json(await _dio.get<dynamic>('/settings/models'))));
+
+  @override
+  Future<ServerModels> updateServerModels(Map<ModelKind, String?> changes) => _guard(() async {
+        final res = await _dio.patch<dynamic>(
+          '/settings/models',
+          data: {for (final change in changes.entries) change.key.name: change.value},
+        );
+        return serverModelsFromJson(_json(res));
+      });
+
+  @override
   Future<ServerInfo> serverInfo() =>
       _guard(() async => serverInfoFromJson(_json(await _dio.get<dynamic>('/config'))));
 }

@@ -6,6 +6,7 @@ import 'package:transcriptions/infrastructure/providers/session_providers.dart';
 import 'package:transcriptions/infrastructure/providers/settings_providers.dart';
 import 'package:transcriptions/infrastructure/providers/watch_providers.dart';
 import 'package:transcriptions/ui/pages/settings/folders_section.widget.dart';
+import 'package:transcriptions/ui/pages/settings/models_section.widget.dart';
 import 'package:transcriptions/ui/pages/settings/watched_folders_section.widget.dart';
 import 'package:transcriptions/ui/theme/app_theme.dart';
 import 'package:transcriptions/ui/utils/format.dart';
@@ -82,6 +83,8 @@ class SettingsPage extends ConsumerWidget {
                   label: const Text('Se déconnecter'),
                 ),
               ),
+              const Divider(height: 48),
+              const ModelsSection(),
               const Divider(height: 48),
               const FoldersSection(),
               if (ref.watch(recordingSourceProvider).supported) ...[

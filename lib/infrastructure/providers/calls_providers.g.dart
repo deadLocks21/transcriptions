@@ -187,6 +187,45 @@ final class ServerInfoProvider
 
 String _$serverInfoHash() => r'4be7ce0e725ba7b59dfe57871362c70522d718bd';
 
+@ProviderFor(serverModels)
+final serverModelsProvider = ServerModelsProvider._();
+
+final class ServerModelsProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<ServerModels>,
+          ServerModels,
+          FutureOr<ServerModels>
+        >
+    with $FutureModifier<ServerModels>, $FutureProvider<ServerModels> {
+  ServerModelsProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'serverModelsProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$serverModelsHash();
+
+  @$internal
+  @override
+  $FutureProviderElement<ServerModels> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<ServerModels> create(Ref ref) {
+    return serverModels(ref);
+  }
+}
+
+String _$serverModelsHash() => r'a12b1db70fc3a1e64dbfcf900f8a9796f9c9a212';
+
 @ProviderFor(dovetailProjects)
 final dovetailProjectsProvider = DovetailProjectsProvider._();
 
